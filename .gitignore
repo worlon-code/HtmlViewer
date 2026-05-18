@@ -17,3 +17,5 @@ HtmlViewer.code-workspace
 
 # App-specific
 /app/build
+
+*.apk
