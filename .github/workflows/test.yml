@@ -110,6 +110,9 @@ jobs:
           arch: x86_64
           profile: ${{ matrix.profile }}
           disable-animations: true
+          # With the usual two, Android 14 is so slow that its own home screen hangs.
+          cores: 4
+          ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash .github/scripts/run-ui-tests.sh ${{ matrix.classes }}
       - uses: actions/upload-artifact@v4
