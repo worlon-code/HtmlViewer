@@ -1,0 +1,259 @@
+package com.worlon.htmlviewer.uitest
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Build
+import android.os.Environment
+import android.os.SystemClock
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import org.junit.Assert.assertTrue
+import java.io.File
+import java.util.regex.Pattern
+
+const val APP = "com.worlon.htmlviewer"
+const val WAIT = 10_000L
+const val SHORT = 2_500L
+
+/** Drives the installed app from outside, the way a person would. */
+class AppRobot {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context: Context = instrumentation.context
+    val device: UiDevice = UiDevice.getInstance(instrumentation)
+
+    /** The folder that the app shows on Home. */
+    val storage: File = Environment.getExternalStorageDirectory()
+
+    /** Sorted to the top of Home, so it is on screen without scrolling. */
+    val testFolder = File(storage, "AAA_test")
+
+    fun shell(command: String): String = device.executeShellCommand(command)
+
+    // Starting and stopping
+
+    fun reset() {
+        shell("cmd uimode night no")
+        shell("am force-stop $APP")
+        shell("pm clear $APP")
+        testFolder.deleteRecursively()
+        storage.listFiles()?.filter { it.name.startsWith("aaa_") }?.forEach { it.deleteRecursively() }
+        assertTrue("Test folder could not be made", testFolder.mkdirs())
+        device.setOrientationNatural()
+    }
+
+    fun grantStorage() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            shell("appops set $APP MANAGE_EXTERNAL_STORAGE allow")
+        } else {
+            shell("pm grant $APP android.permission.READ_EXTERNAL_STORAGE")
+            shell("pm grant $APP android.permission.WRITE_EXTERNAL_STORAGE")
+        }
+    }
+
+    fun start() {
+        shell("am start -W -n $APP/.MainActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
+        assertTrue("The app did not come to the front", device.wait(Until.hasObject(By.pkg(APP)), 30_000))
+    }
+
+    fun freshStart() {
+        grantStorage()
+        start()
+        find(text("AAA_test"), 30_000)
+    }
+
+    /** What Android does to a background app when it needs the memory. */
+    fun killInBackgroundAndReturn() {
+        device.pressHome()
+        SystemClock.sleep(2_000)
+        shell("am kill $APP")
+        SystemClock.sleep(1_000)
+        assertTrue("The app process is still alive", shell("pidof $APP").isBlank())
+        start()
+    }
+
+    // Files
+
+    fun put(name: String, content: String) = put(name, content.toByteArray())
+
+    fun put(name: String, bytes: ByteArray): File =
+        File(testFolder, name).apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+
+    // Finding things
+
+    fun text(value: String): BySelector = By.text(value)
+    fun containing(value: String): BySelector =
+        By.text(Pattern.compile(".*" + Pattern.quote(value) + ".*", Pattern.DOTALL or Pattern.CASE_INSENSITIVE))
+    fun matching(regex: String): BySelector =
+        By.text(Pattern.compile(regex, Pattern.DOTALL or Pattern.CASE_INSENSITIVE))
+    fun desc(value: String): BySelector = By.desc(value)
+
+    fun find(selector: BySelector, timeout: Long = WAIT): UiObject2 =
+        device.wait(Until.findObject(selector), timeout)
+            ?: throw AssertionError("Not on screen: $selector\nOn screen: ${visibleText()}")
+
+    fun has(selector: BySelector, timeout: Long = SHORT): Boolean =
+        device.wait(Until.hasObject(selector), timeout) == true
+
+    fun gone(selector: BySelector, timeout: Long = WAIT): Boolean =
+        device.wait(Until.gone(selector), timeout) == true
+
+    fun visibleText(): List<String> = try {
+        device.findObjects(By.text(Pattern.compile(".+", Pattern.DOTALL)))
+            .mapNotNull { it.text?.take(80) }.take(60)
+    } catch (e: StaleObjectException) {
+        listOf("(screen was changing)")
+    }
+
+    // Doing things
+
+    fun tap(selector: BySelector, timeout: Long = WAIT) {
+        retryStale { find(selector, timeout).click() }
+        device.waitForIdle(1_000)
+    }
+
+    fun tapText(value: String) = tap(text(value))
+    fun tapDesc(value: String) = tap(desc(value))
+
+    fun openTestFolder() {
+        tapText("AAA_test")
+        find(desc("Sort"))
+        SystemClock.sleep(500)
+    }
+
+    /** Opens the three-dot menu on the row that shows [name]. */
+    fun openMenuFor(name: String) {
+        retryStale {
+            val row = find(text(name)).visibleBounds
+            val button = device.findObjects(desc("Menu"))
+                .minByOrNull { kotlin.math.abs(it.visibleBounds.centerY() - row.centerY()) }
+                ?: throw AssertionError("No menu button beside $name")
+            button.click()
+        }
+        device.waitForIdle(1_000)
+    }
+
+    fun menuItem(value: String) = tapText(value)
+
+    fun field(): UiObject2 = find(By.clazz("android.widget.EditText"))
+
+    /** The large text area of the editor. */
+    fun editor(): UiObject2 {
+        find(By.clazz("android.widget.EditText"))
+        return device.findObjects(By.clazz("android.widget.EditText"))
+            .maxByOrNull { it.visibleBounds.height() }!!
+    }
+
+    fun type(value: String) {
+        retryStale { field().text = value }
+        device.waitForIdle(1_000)
+    }
+
+    fun typeInEditor(value: String) {
+        retryStale { editor().text = value }
+        device.waitForIdle(1_000)
+        SystemClock.sleep(300)
+    }
+
+    fun editorText(): String = editor().text ?: ""
+
+    fun scrollTo(selector: BySelector): UiObject2 {
+        repeat(12) {
+            device.findObject(selector)?.let { return it }
+            val area = device.findObject(By.scrollable(true)) ?: return@repeat
+            retryStale { area.setGestureMargin(120); area.scroll(Direction.DOWN, 0.6f) }
+        }
+        return find(selector, SHORT)
+    }
+
+    fun openSettings() {
+        tapDesc("Settings")
+        find(text("Appearance"))
+    }
+
+    fun inFront(): String = device.currentPackageName ?: ""
+
+    fun waitForOtherApp(timeout: Long = WAIT): Boolean {
+        val end = SystemClock.uptimeMillis() + timeout
+        while (SystemClock.uptimeMillis() < end) {
+            if (inFront() != APP) return true
+            SystemClock.sleep(250)
+        }
+        return false
+    }
+
+    fun crashed(): Boolean = has(containing("keeps stopping"), 500) || has(containing("isn't responding"), 200)
+
+    // Pictures
+
+    fun shot(name: String): File {
+        device.waitForIdle(1_000)
+        val dir = File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }
+        return File(dir, "$name.png").also { device.takeScreenshot(it) }
+    }
+
+    fun picture(): Bitmap {
+        device.waitForIdle(1_000)
+        SystemClock.sleep(500)
+        return instrumentation.uiAutomation.takeScreenshot()
+    }
+
+    /** Average brightness from 0 (black) to 255 (white) inside [area]. */
+    fun brightness(picture: Bitmap, area: Rect): Int {
+        var sum = 0L
+        var count = 0
+        for (y in area.top until area.bottom step 7) for (x in area.left until area.right step 7) {
+            val p = picture.getPixel(x, y)
+            sum += ((p shr 16 and 0xff) * 299 + (p shr 8 and 0xff) * 587 + (p and 0xff) * 114) / 1000
+            count++
+        }
+        return (sum / count).toInt()
+    }
+
+    fun middleOfScreen(): Rect = Rect(
+        device.displayWidth / 10, device.displayHeight / 4,
+        device.displayWidth * 9 / 10, device.displayHeight * 3 / 4
+    )
+
+    /** Share of sampled pixels in [area] that differ between two pictures. */
+    fun difference(a: Bitmap, b: Bitmap, area: Rect): Double {
+        var changed = 0
+        var count = 0
+        for (y in area.top until area.bottom step 3) for (x in area.left until area.right step 3) {
+            if (a.getPixel(x, y) != b.getPixel(x, y)) changed++
+            count++
+        }
+        return changed.toDouble() / count
+    }
+
+    // Opening files from another app
+
+    fun openFromAnotherApp(name: String, bytes: ByteArray, type: String, writable: Boolean = false) {
+        File(SharedFilesProvider.folder(context), name).writeBytes(bytes)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(SharedFilesProvider.uriFor(name, type), type)
+            .setPackage(APP)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (writable) intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        context.startActivity(intent)
+        assertTrue("The app did not open", device.wait(Until.hasObject(By.pkg(APP)), 30_000))
+    }
+
+    private fun <T> retryStale(action: () -> T): T {
+        repeat(3) {
+            try {
+                return action()
+            } catch (e: StaleObjectException) {
+                SystemClock.sleep(300)
+            }
+        }
+        return action()
+    }
+}

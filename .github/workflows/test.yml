@@ -1,0 +1,89 @@
+name: Test
+
+on:
+  push:
+    branches: [main, "fix/**", "feature/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Build the app and the UI tests
+        run: bash ./gradlew :app:assembleDebug :uitest:assembleDebug --stacktrace
+      - name: Unit tests
+        run: bash ./gradlew :app:testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            uitest/build/outputs/apk/debug/uitest-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests
+          if-no-files-found: ignore
+
+  screens:
+    name: Screens on ${{ matrix.name }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Android 14 phone
+            api: 34
+            profile: pixel_6
+            classes: ""
+          - name: Android 10 phone
+            api: 29
+            profile: pixel_3a
+            classes: ""
+          - name: Android 14 tablet
+            api: 34
+            profile: pixel_tablet
+            classes: "ScreenTour LibraryTest SettingsTest"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the screens
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/scripts/run-ui-tests.sh ${{ matrix.classes }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-${{ matrix.api }}-${{ matrix.profile }}
+          path: ui-results
