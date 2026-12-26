@@ -491,6 +491,7 @@ private fun GridFileCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(4.dp)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick

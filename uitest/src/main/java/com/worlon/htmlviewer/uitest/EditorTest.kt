@@ -199,7 +199,7 @@ class EditorTest : ScreenTest() {
         app.put("a.txt", "old")
         open("a.txt")
         app.typeInEditor("work I have not saved")
-        app.shell("cmd uimode night yes"); Thread.sleep(3_000)
+        app.phoneInDarkMode(); Thread.sleep(3_000)
         app.find(app.containing("Ln "))
         assertTrue("The unsaved text is gone", app.editorText().contains("work I have not saved"))
     }

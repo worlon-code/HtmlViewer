@@ -45,22 +45,35 @@ jobs:
     name: Screens on ${{ matrix.name }}
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Android 14 phone
+          - name: Android 14 phone, files and settings
             api: 34
             profile: pixel_6
-            classes: ""
-          - name: Android 10 phone
+            part: files
+            classes: "ScreenTour LibraryTest SettingsTest SetupTest"
+          - name: Android 14 phone, editor and preview
+            api: 34
+            profile: pixel_6
+            part: pages
+            classes: "EditorTest PreviewTest OpenWithTest"
+          - name: Android 10 phone, files and settings
             api: 29
             profile: pixel_3a
-            classes: ""
+            part: files
+            classes: "ScreenTour LibraryTest SettingsTest SetupTest"
+          - name: Android 10 phone, editor and preview
+            api: 29
+            profile: pixel_3a
+            part: pages
+            classes: "EditorTest PreviewTest OpenWithTest"
           - name: Android 14 tablet
             api: 34
             profile: pixel_tablet
+            part: files
             classes: "ScreenTour LibraryTest SettingsTest"
     steps:
       - uses: actions/checkout@v4
@@ -73,7 +86,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Run the screens
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
@@ -85,5 +98,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screens-${{ matrix.api }}-${{ matrix.profile }}
+          name: screens-${{ matrix.api }}-${{ matrix.profile }}-${{ matrix.part }}
           path: ui-results

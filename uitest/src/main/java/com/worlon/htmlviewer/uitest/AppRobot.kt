@@ -16,6 +16,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import java.io.File
 import java.util.regex.Pattern
 
@@ -38,6 +39,13 @@ class AppRobot {
     fun shell(command: String): String = device.executeShellCommand(command)
 
     // Starting and stopping
+
+    /** Turns on the phone's dark mode, and skips the test on a phone that can't do it from here. */
+    fun phoneInDarkMode() {
+        shell("cmd uimode night yes")
+        Thread.sleep(500)
+        assumeTrue("This phone can't switch to dark mode from a test", shell("cmd uimode night").contains("yes"))
+    }
 
     fun reset() {
         shell("cmd uimode night no")

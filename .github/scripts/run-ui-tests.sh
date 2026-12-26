@@ -15,6 +15,8 @@ adb shell settings put global animator_duration_scale 0
 # A dialog about another app must not cover the one under test.
 adb shell settings put global hide_error_dialogs 0
 adb shell settings put secure show_ime_with_hard_keyboard 1
+# Android's one-time explanation of full screen would lie over the first page that is scrolled.
+adb shell settings put secure immersive_mode_confirmations confirmed
 
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk || exit 1
 adb install -r -t uitest/build/outputs/apk/debug/uitest-debug.apk || exit 1

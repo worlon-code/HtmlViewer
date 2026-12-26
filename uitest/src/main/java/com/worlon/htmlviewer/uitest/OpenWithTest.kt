@@ -78,7 +78,7 @@ class OpenWithTest : ScreenTest() {
         app.grantStorage()
         app.openFromAnotherApp("aaa_shared.html", page, "text/html")
         app.tapText("Cancel"); Thread.sleep(500)
-        app.shell("cmd uimode night yes"); Thread.sleep(3_000)
+        app.phoneInDarkMode(); Thread.sleep(3_000)
         assertFalse(app.has(app.containing("How would you like"), SHORT))
     }
 

@@ -195,7 +195,7 @@ class LibraryTest : ScreenTest() {
 
     @Test
     fun dark_mode_makes_the_file_list_dark() {
-        app.shell("cmd uimode night yes")
+        app.phoneInDarkMode()
         app.freshStart()
         val home = app.brightness(app.picture(), app.middleOfScreen())
         assertTrue("Home is bright in dark mode ($home of 255)", home < 110)

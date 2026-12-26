@@ -118,7 +118,11 @@ class SettingsTest : ScreenTest() {
     private fun pickTestFolder() {
         val d = app.device
         if (!app.has(app.text("AAA_test"), 4_000)) {
-            app.device.findObject(By.desc("Show roots"))?.click()
+            // Android 10 hides the phone's own storage at first.
+            d.findObject(By.desc("More options"))?.click()
+            if (app.has(app.matching("show internal storage"), 2_000)) app.tap(app.matching("show internal storage")) else d.pressBack()
+            Thread.sleep(1_000)
+            d.findObject(By.desc("Show roots"))?.click()
             Thread.sleep(1_500)
             d.findObjects(app.matching(".*(sdk|emulator|Android SDK|internal|Pixel).*")).lastOrNull()?.click()
         }
