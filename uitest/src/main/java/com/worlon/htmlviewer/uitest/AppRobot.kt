@@ -21,7 +21,8 @@ import java.io.File
 import java.util.regex.Pattern
 
 const val APP = "com.worlon.htmlviewer"
-const val WAIT = 10_000L
+/** Long, because an emulator that has just started can take more than ten seconds to show a change. */
+const val WAIT = 30_000L
 const val SHORT = 2_500L
 
 /** Drives the installed app from outside, the way a person would. */
@@ -149,6 +150,23 @@ class AppRobot {
     }
 
     fun menuItem(value: String) = tapText(value)
+
+    /** Closes an open menu, and waits until taps reach the screen behind it again. */
+    fun closeMenu(anItem: String) {
+        device.pressBack()
+        assertTrue("The menu did not close", gone(text(anItem)))
+        SystemClock.sleep(500)
+    }
+
+    /** From a file in the test folder, back to the first screen. */
+    fun backToStart() {
+        device.pressBack()
+        find(text("AAA_test"))
+        SystemClock.sleep(700)
+        if (device.hasObject(desc("Back"))) device.pressBack()
+        assertTrue("Back did not lead to the first screen", gone(desc("Back")))
+        find(desc("Settings"))
+    }
 
     fun field(): UiObject2 = find(By.clazz("android.widget.EditText"))
 
