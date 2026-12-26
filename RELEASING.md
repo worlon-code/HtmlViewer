@@ -2,17 +2,30 @@
 
 Releases are built and signed by GitHub Actions
 ([.github/workflows/release.yml](.github/workflows/release.yml)).
-Pushing a `v*` tag builds the APK and publishes a GitHub release. You do not
-need the keystore or its password to release.
+Pressing **Run workflow** or pushing a `v*` tag builds the APK and publishes a
+GitHub release. You do not need the keystore or its password to release.
 
 ## Before you start
 
-- Release only when the user asks for a release. Pushing the tag publishes it.
+- Release only when the user asks for a release. Both the button and the tag
+  publish it at once.
 - Follow the version rules in [AGENTS.md](AGENTS.md).
 - You need push access to `worlon-code/HtmlViewer` and a signed-in GitHub CLI
   (`gh auth status`).
 
-## Steps
+## Release with the button
+
+1. Raise `versionName` and `versionCode` in `app/build.gradle.kts` and get that
+   change onto `main`.
+2. On GitHub, open **Actions**, choose **Release** on the left, then press
+   **Run workflow**.
+3. Leave the branch on `main` and press the green **Run workflow** button.
+
+The run takes the version from `app/build.gradle.kts`, builds and signs the
+APK, makes the tag `vX.Y.Z` and publishes the release. It stops before building
+if the branch is not `main` or the tag already exists.
+
+## Release with a tag
 
 Run these from the repository root, on `main`. Replace `X.Y.Z` with the new
 version.
@@ -69,10 +82,12 @@ Read the log with `gh run view <run-id> --log-failed`.
 |---|---|
 | Tag does not match `versionName` | The tag and `app/build.gradle.kts` disagree. |
 | `KEYSTORE_BASE64` secret is not set, or "keystore password was incorrect" | The repository owner has to set the secrets again (see below). |
+| Releases come from main | The button was pressed for another branch. Run it again with `main`. |
+| The tag already exists | That version is out already. Raise `versionName` and `versionCode` first. |
 | Compile or lint error | Fix it on `main`. |
 | Network or runner problem | `gh run rerun <run-id> --failed` |
 
-A rerun uses the same tagged commit. If the fix needs a new commit, ask the
+A rerun uses the same commit. If the fix needs a new commit, ask the
 user before deleting or moving the tag.
 
 ## Signing
