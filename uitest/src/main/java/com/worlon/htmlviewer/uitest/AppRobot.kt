@@ -124,7 +124,7 @@ class AppRobot {
 
     fun openTestFolder() {
         tapText("AAA_test")
-        find(desc("Sort"))
+        find(desc("Back"))
         SystemClock.sleep(500)
     }
 

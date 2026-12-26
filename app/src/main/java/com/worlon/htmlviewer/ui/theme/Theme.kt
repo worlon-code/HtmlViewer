@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -88,7 +89,11 @@ fun HTMLViewerTheme(
             val window = (context as? Activity)?.window
             if (window != null) {
                 window.statusBarColor = colorScheme.surface.toArgb()
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+                window.navigationBarColor = colorScheme.surface.toArgb()
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
             }
         }
     }
@@ -99,3 +104,7 @@ fun HTMLViewerTheme(
         content = content
     )
 }
+
+/** Whether the app itself is dark now, which can differ from the phone's own setting. */
+val isAppDark: Boolean
+    @Composable get() = MaterialTheme.colorScheme.background.luminance() < 0.5f

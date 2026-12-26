@@ -1,270 +1,233 @@
 package com.worlon.htmlviewer.ui.library
 
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.worlon.htmlviewer.Services
 import com.worlon.htmlviewer.data.FileItem
-import com.worlon.htmlviewer.data.FileRepository
-import com.worlon.htmlviewer.data.SettingsRepository
-import kotlinx.coroutines.flow.*
+import com.worlon.htmlviewer.data.FileNames
+import com.worlon.htmlviewer.data.FileProblem
+import com.worlon.htmlviewer.data.FileTypes
+import com.worlon.htmlviewer.text.PreviewHtml
+import com.worlon.htmlviewer.ui.common.problemOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class SortType {
-    NAME_ASC, NAME_DESC, DATE_NEWEST, DATE_OLDEST, SIZE_LARGEST, SIZE_SMALLEST, TYPE
+enum class SortType(val label: String) {
+    NAME_ASC("Name (A to Z)"),
+    NAME_DESC("Name (Z to A)"),
+    DATE_NEWEST("Date (Newest first)"),
+    DATE_OLDEST("Date (Oldest first)"),
+    SIZE_LARGEST("Size (Largest)"),
+    SIZE_SMALLEST("Size (Smallest)"),
+    TYPE("Type")
 }
 
+enum class Tab { HOME, LIBRARY, SETTINGS }
+
+/** A folder that was opened on top of the default folder. */
+data class OpenFolder(val uri: Uri, val name: String)
+
+sealed interface Listing {
+    object Loading : Listing
+    class Failed(val message: String) : Listing
+    class Files(val all: List<FileItem>, val shown: List<FileItem>) : Listing
+}
+
+/** Folder, tab, search and view live in [saved], so they are still there after a visit to a file. */
 class LibraryViewModel(
-    private val fileRepository: FileRepository,
-    private val settingsRepository: SettingsRepository
+    private val services: Services,
+    private val saved: SavedStateHandle
 ) : ViewModel() {
 
-    private val _currentFolderUri = MutableStateFlow<Uri?>(null)
-    val currentFolderUri: StateFlow<Uri?> = _currentFolderUri.asStateFlow()
+    val files = services.files
 
-    private val _folderHistory = MutableStateFlow<List<Uri>>(emptyList())
-    val folderHistory: StateFlow<List<Uri>> = _folderHistory.asStateFlow()
+    /** Null until the default screen from the settings is known. */
+    val tab: StateFlow<Tab?> = saved.getStateFlow<String?>("tab", null)
+        .map { name -> name?.let(Tab::valueOf) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val _recentFiles = MutableStateFlow<List<FileItem>>(emptyList())
-    val recentFiles: StateFlow<List<FileItem>> = _recentFiles.asStateFlow()
+    val searchQuery: StateFlow<String?> = saved.getStateFlow("search", null)
+    val isGridView: StateFlow<Boolean> = saved.getStateFlow("grid", false)
 
-    private val _starredFolders = MutableStateFlow<List<FileItem>>(emptyList())
-    val starredFolders: StateFlow<List<FileItem>> = _starredFolders.asStateFlow()
+    private val sortName: StateFlow<String> = saved.getStateFlow("sort", SortType.NAME_ASC.name)
 
-    private val _files = MutableStateFlow<List<FileItem>>(emptyList())
-    val files: StateFlow<List<FileItem>> = _files.asStateFlow()
+    private val path: Flow<List<OpenFolder>> = saved.getStateFlow("path", emptyList<String>()).map(::readPath)
 
-    private val _searchQuery = MutableStateFlow("")
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+    /** The folder on screen, or null while that is the default folder. */
+    val openFolder: StateFlow<OpenFolder?> = path.map { it.lastOrNull() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, readPath(saved["path"] ?: emptyList()).lastOrNull())
 
-    private val _sortType = MutableStateFlow(SortType.NAME_ASC)
-    val sortType: StateFlow<SortType> = _sortType.asStateFlow()
+    private val root = MutableStateFlow<Uri?>(null)
+    private val loaded = MutableStateFlow<Loaded>(Loaded(null, null, null))
+    private val refreshes = MutableStateFlow(0)
+    private var loading: Job? = null
 
-    private val _isGridView = MutableStateFlow(false)
-    val isGridView: StateFlow<Boolean> = _isGridView.asStateFlow()
+    val message = MutableStateFlow<String?>(null)
 
-    private val _isLoading = MutableStateFlow(false)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+    private class Loaded(val folder: Uri?, val files: List<FileItem>?, val problem: String?)
 
-    val filteredFiles: StateFlow<List<FileItem>> = combine(
-        _files, _searchQuery, _sortType
-    ) { files, query, sort ->
-        val result = if (query.isBlank()) {
-            files
-        } else {
-            files.filter { it.name.contains(query, ignoreCase = true) }
+    val listing: StateFlow<Listing> = combine(loaded, searchQuery, sortName) { result, query, sort ->
+        when {
+            result.problem != null -> Listing.Failed(result.problem)
+            result.files == null -> Listing.Loading
+            else -> Listing.Files(
+                result.files,
+                sorted(result.files.filter { query.isNullOrBlank() || it.name.contains(query.trim(), ignoreCase = true) }, SortType.valueOf(sort))
+            )
         }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, Listing.Loading)
 
-        val folders = result.filter { it.isDirectory }
-        val normalFiles = result.filter { !it.isDirectory }
-
-        val sortedFolders = when (sort) {
-            SortType.NAME_DESC -> folders.sortedByDescending { it.name }
-            else -> folders.sortedBy { it.name }
-        }
-
-        val sortedFiles = when (sort) {
-            SortType.NAME_ASC -> normalFiles.sortedBy { it.name }
-            SortType.NAME_DESC -> normalFiles.sortedByDescending { it.name }
-            SortType.DATE_NEWEST -> normalFiles.sortedByDescending { it.lastModified }
-            SortType.DATE_OLDEST -> normalFiles.sortedBy { it.lastModified }
-            SortType.SIZE_LARGEST -> normalFiles.sortedByDescending { it.size }
-            SortType.SIZE_SMALLEST -> normalFiles.sortedBy { it.size }
-            SortType.TYPE -> normalFiles.sortedBy { it.mimeType ?: "" }
-        }
-
-        sortedFolders + sortedFiles
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val recentFiles: StateFlow<List<FileItem>?> = thatStillExist(services.shortcuts.recent)
+    val starredFolders: StateFlow<List<FileItem>?> = thatStillExist(services.shortcuts.starred)
 
     init {
         viewModelScope.launch {
-            settingsRepository.selectedFolderUriFlow.collect { uriStr ->
-                if (uriStr != null && _currentFolderUri.value == null) {
-                    val uri = Uri.parse(uriStr)
-                    _currentFolderUri.value = uri
-                    loadFiles(uri)
-                }
+            if (saved.get<String>("tab") == null) {
+                saved["tab"] = when (services.settings.defaultScreenFlow.first()) {
+                    "library" -> Tab.LIBRARY
+                    "settings" -> Tab.SETTINGS
+                    else -> Tab.HOME
+                }.name
             }
         }
-        
         viewModelScope.launch {
-            settingsRepository.recentFilesFlow.collect { jsonStr ->
-                try {
-                    val array = org.json.JSONArray(jsonStr)
-                    val list = mutableListOf<FileItem>()
-                    for (i in 0 until array.length()) {
-                        val obj = array.getJSONObject(i)
-                        list.add(
-                            FileItem(
-                                uri = Uri.parse(obj.getString("uri")),
-                                name = obj.getString("name"),
-                                isDirectory = obj.getBoolean("isDirectory"),
-                                size = obj.optLong("size", 0L),
-                                lastModified = obj.optLong("lastModified", 0L),
-                                mimeType = obj.optString("mimeType", null)
-                            )
-                        )
-                    }
-                    _recentFiles.value = list
-                } catch (e: Exception) { e.printStackTrace() }
-            }
-        }
-        
-        viewModelScope.launch {
-            settingsRepository.starredFoldersFlow.collect { jsonStr ->
-                try {
-                    val array = org.json.JSONArray(jsonStr)
-                    val list = mutableListOf<FileItem>()
-                    for (i in 0 until array.length()) {
-                        val obj = array.getJSONObject(i)
-                        list.add(
-                            FileItem(
-                                uri = Uri.parse(obj.getString("uri")),
-                                name = obj.getString("name"),
-                                isDirectory = obj.getBoolean("isDirectory"),
-                                size = obj.optLong("size", 0L),
-                                lastModified = obj.optLong("lastModified", 0L),
-                                mimeType = obj.optString("mimeType", null)
-                            )
-                        )
-                    }
-                    _starredFolders.value = list
-                } catch (e: Exception) { e.printStackTrace() }
+            services.settings.selectedFolderUriFlow.filterNotNull().collect { value ->
+                val new = Uri.parse(value)
+                if (new == root.value) return@collect
+                // Folders that were opened under another default folder make no sense any more.
+                if (root.value != null) setPath(emptyList())
+                root.value = new
+                load()
             }
         }
     }
 
-    fun loadFiles(uri: Uri) {
-        viewModelScope.launch {
-            _isLoading.value = true
-            val list = fileRepository.listFiles(uri)
-            _files.value = list
-            _isLoading.value = false
+    private fun thatStillExist(items: Flow<List<FileItem>>): StateFlow<List<FileItem>?> =
+        combine(items, refreshes) { list, _ ->
+            list.mapNotNull { old -> files.details(old.uri)?.copy(openedAt = old.openedAt) }
+        }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun currentFolder(): Uri? = readPath(saved["path"] ?: emptyList()).lastOrNull()?.uri ?: root.value
+
+    /** Looks again, because other apps change files too. */
+    fun refresh() {
+        refreshes.value++
+        load()
+    }
+
+    private fun load() {
+        val folder = currentFolder() ?: return
+        loading?.cancel()
+        if (loaded.value.folder != folder) loaded.value = Loaded(folder, null, null)
+        loading = viewModelScope.launch {
+            loaded.value = try {
+                Loaded(folder, files.listFiles(folder), null)
+            } catch (e: FileProblem) {
+                Loaded(folder, null, e.message)
+            }
         }
     }
 
-    fun navigateToFolder(uri: Uri) {
-        val current = _currentFolderUri.value
-        if (current != null) {
-            _folderHistory.value = _folderHistory.value + current
-        }
-        _currentFolderUri.value = uri
-        loadFiles(uri)
+    fun openFolder(item: FileItem) {
+        saved["search"] = null
+        saved["tab"] = Tab.HOME.name
+        setPath(readPath(saved["path"] ?: emptyList()) + OpenFolder(item.uri, item.name))
+        load()
     }
 
-    fun navigateBack(): Boolean {
-        val history = _folderHistory.value
-        if (history.isNotEmpty()) {
-            val previous = history.last()
-            _folderHistory.value = history.dropLast(1)
-            _currentFolderUri.value = previous
-            loadFiles(previous)
-            return true
-        }
-        return false
+    fun back() {
+        saved["search"] = null
+        setPath(readPath(saved["path"] ?: emptyList()).dropLast(1))
+        load()
     }
 
-    fun setSearchQuery(query: String) {
-        _searchQuery.value = query
+    private fun setPath(folders: List<OpenFolder>) {
+        saved["path"] = ArrayList(folders.flatMap { listOf(it.uri.toString(), it.name) })
+    }
+
+    private fun readPath(values: List<String>) = values.chunked(2) { (uri, name) -> OpenFolder(Uri.parse(uri), name) }
+
+    fun selectTab(tab: Tab) {
+        saved["search"] = null
+        saved["tab"] = tab.name
+        if (tab != Tab.SETTINGS) refresh()
+    }
+
+    /** Null closes the search. */
+    fun setSearchQuery(query: String?) {
+        saved["search"] = query
     }
 
     fun setSortType(type: SortType) {
-        _sortType.value = type
+        saved["sort"] = type.name
     }
 
     fun toggleViewMode() {
-        _isGridView.value = !_isGridView.value
+        saved["grid"] = !isGridView.value
     }
 
-    fun createFile(name: String, mimeType: String) {
-        val currentUri = _currentFolderUri.value ?: return
-        viewModelScope.launch {
-            val newUri = fileRepository.createFile(currentUri, mimeType, name)
-            if (newUri != null) {
-                if (mimeType == "text/html") {
-                    val template = "<!DOCTYPE html>\n<html>\n<head>\n<title>$name</title>\n</head>\n<body>\n<h1>Hello, World!</h1>\n</body>\n</html>"
-                    fileRepository.writeFileContent(newUri, template)
-                }
-                loadFiles(currentUri)
-            }
+    fun useAsDefaultFolder(folder: Uri) {
+        viewModelScope.launch { services.settings.saveSelectedFolderUri(folder.toString()) }
+    }
+
+    fun toggleStar(folder: FileItem) {
+        viewModelScope.launch { services.shortcuts.toggleStar(folder) }
+    }
+
+    // These return what went wrong, or null.
+
+    suspend fun create(name: String, isFolder: Boolean): String? = problemOf {
+        val folder = currentFolder() ?: throw FileProblem("There is no default folder yet.")
+        when {
+            isFolder -> files.createDirectory(folder, name)
+            FileTypes.isPage(name) -> files.createFile(folder, name, PreviewHtml.newPage(name).toByteArray())
+            else -> files.createFile(folder, name)
         }
+        refresh()
     }
 
-    fun createDirectory(name: String) {
-        val currentUri = _currentFolderUri.value ?: return
-        viewModelScope.launch {
-            val newUri = fileRepository.createDirectory(currentUri, name)
-            if (newUri != null) {
-                loadFiles(currentUri)
-            }
-        }
+    suspend fun rename(item: FileItem, newName: String): String? = problemOf {
+        services.rename(item.uri, newName)
+        refresh()
     }
 
-    fun renameFile(item: FileItem, newName: String) {
-        val currentUri = _currentFolderUri.value ?: return
+    fun delete(item: FileItem) {
         viewModelScope.launch {
-            val newUri = fileRepository.rename(item.uri, newName)
-            if (newUri != null) {
-                loadFiles(currentUri)
-            }
-        }
-    }
-
-    fun deleteFile(item: FileItem) {
-        val currentUri = _currentFolderUri.value ?: return
-        viewModelScope.launch {
-            if (fileRepository.delete(item.uri)) {
-                loadFiles(currentUri)
-            }
+            message.value = problemOf { services.delete(item.uri) }
+            refresh()
         }
     }
 
-    fun addRecentFile(item: FileItem) {
-        val currentList = _recentFiles.value.toMutableList()
-        currentList.removeAll { it.uri == item.uri }
-        currentList.add(0, item)
-        if (currentList.size > 15) {
-            currentList.removeAt(currentList.size - 1)
+    private fun sorted(items: List<FileItem>, sort: SortType): List<FileItem> {
+        val byName = compareBy<FileItem, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.name }
+        val order = when (sort) {
+            SortType.NAME_ASC -> byName
+            SortType.NAME_DESC -> byName.reversed()
+            SortType.DATE_NEWEST -> compareByDescending<FileItem> { it.lastModified }.then(byName)
+            SortType.DATE_OLDEST -> compareBy<FileItem> { it.lastModified }.then(byName)
+            SortType.SIZE_LARGEST -> compareByDescending<FileItem> { it.size }.then(byName)
+            SortType.SIZE_SMALLEST -> compareBy<FileItem> { it.size }.then(byName)
+            SortType.TYPE -> compareBy<FileItem> { FileNames.extension(it.name).lowercase() }.then(byName)
         }
-        
-        val array = org.json.JSONArray()
-        for (f in currentList) {
-            val obj = org.json.JSONObject()
-            obj.put("uri", f.uri.toString())
-            obj.put("name", f.name)
-            obj.put("isDirectory", f.isDirectory)
-            obj.put("size", f.size)
-            obj.put("lastModified", f.lastModified)
-            obj.put("mimeType", f.mimeType)
-            array.put(obj)
+        // A folder has no size or type of its own.
+        val folderOrder = when (sort) {
+            SortType.SIZE_LARGEST, SortType.SIZE_SMALLEST, SortType.TYPE -> byName
+            else -> order
         }
-        viewModelScope.launch {
-            settingsRepository.saveRecentFiles(array.toString())
-        }
-    }
-
-    fun toggleStarredFolder(item: FileItem) {
-        if (!item.isDirectory) return
-        val currentList = _starredFolders.value.toMutableList()
-        val existing = currentList.find { it.uri == item.uri }
-        if (existing != null) {
-            currentList.remove(existing)
-        } else {
-            currentList.add(item)
-        }
-        
-        val array = org.json.JSONArray()
-        for (folder in currentList) {
-            val obj = org.json.JSONObject()
-            obj.put("uri", folder.uri.toString())
-            obj.put("name", folder.name)
-            obj.put("isDirectory", folder.isDirectory)
-            obj.put("size", folder.size)
-            obj.put("lastModified", folder.lastModified)
-            obj.put("mimeType", folder.mimeType)
-            array.put(obj)
-        }
-        viewModelScope.launch {
-            settingsRepository.saveStarredFolders(array.toString())
-        }
+        val (folders, others) = items.partition { it.isDirectory }
+        return folders.sortedWith(folderOrder) + others.sortedWith(order)
     }
 }

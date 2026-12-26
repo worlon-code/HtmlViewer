@@ -168,7 +168,7 @@ class LibraryTest : ScreenTest() {
         app.freshStart(); app.openTestFolder()
         app.tapText("style.css"); app.find(app.containing("Ln 1"))
         app.device.pressBack()
-        if (app.has(app.desc("Sort"))) app.device.pressBack()
+        if (app.has(app.desc("Back"))) app.device.pressBack()
         app.tapDesc("Library"); app.find(app.text("style.css"))
         assertFalse("Shows a made-up time", app.has(app.containing("2 mins ago"), 500))
         assertFalse("Calls a CSS file HTML", app.has(app.text("HTML"), 500))
@@ -180,7 +180,7 @@ class LibraryTest : ScreenTest() {
         app.freshStart(); app.openTestFolder()
         app.tapText("gone.txt"); app.find(app.containing("Ln 1"))
         app.device.pressBack()
-        if (app.has(app.desc("Sort"))) app.device.pressBack()
+        if (app.has(app.desc("Back"))) app.device.pressBack()
         file.delete()
         app.tapDesc("Library")
         assertFalse(app.has(app.text("gone.txt")))
@@ -257,7 +257,7 @@ class LibraryTest : ScreenTest() {
             app.find(app.containing("Ln 1"))
             val ok = app.has(app.containing("marker$i"), SHORT)
             app.device.pressBack()
-            if (app.has(app.text("AAA_test")) && !app.has(app.desc("Sort"), 500)) app.openTestFolder()
+            if (app.has(app.text("AAA_test")) && !app.has(app.desc("Back"), 500)) app.openTestFolder()
             if (ok) null else n
         }
         assertEquals("Opened empty: $failures", emptyList<String>(), failures)
@@ -280,7 +280,7 @@ class LibraryTest : ScreenTest() {
         app.freshStart(); app.openTestFolder()
         app.tapDesc("Sort"); app.tapText("Size (Smallest)")
         app.tapText("big.txt"); app.find(app.containing("Ln 1")); app.device.pressBack()
-        app.find(app.desc("Sort"), WAIT)
+        app.find(app.desc("Back"), WAIT)
         assertTrue(app.find(app.text("small.txt")).visibleBounds.top < app.find(app.text("big.txt")).visibleBounds.top)
     }
 
@@ -291,6 +291,6 @@ class LibraryTest : ScreenTest() {
         app.tapDesc("Library")
         app.find(app.text("Starred Folders"))
         app.tapText("AAA_test")
-        app.find(app.desc("Sort"))
+        app.find(app.desc("Back"))
     }
 }

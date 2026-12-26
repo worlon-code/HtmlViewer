@@ -9,5 +9,6 @@ data class FileItem(
     val mimeType: String?,
     val size: Long,
     val lastModified: Long,
-    val childCount: Int = 0
+    /** When the app last opened it. Only set in the list of recent files. */
+    val openedAt: Long = 0L
 )
