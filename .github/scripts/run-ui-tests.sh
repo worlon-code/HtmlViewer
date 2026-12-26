@@ -1,23 +1,48 @@
 #!/usr/bin/env bash
-set -u
-p=com.worlon.htmlviewer; mkdir -p ui-results/shots
+# Installs the app and the UI tests on the running emulator, runs the test
+# classes given as arguments (all of them when there are none), and collects
+# results and pictures in ./ui-results.
+set -uo pipefail
+
+out=ui-results
+pkg=com.worlon.htmlviewer.uitest
+rm -rf "$out"; mkdir -p "$out"
+
 adb wait-for-device
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+# A dialog about another app must not cover the one under test.
+adb shell settings put global hide_error_dialogs 0
+adb shell settings put secure show_ime_with_hard_keyboard 1
+# Android's one-time explanation of full screen would lie over the first page that is scrolled.
+adb shell settings put secure immersive_mode_confirmations confirmed
+
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk || exit 1
-look() { echo "BK $1:"; adb shell "run-as $p sh -c 'ls -R files 2>&1; cat files/datastore/settings.preferences_pb 2>&1 | od -c | head -4; cat files/drafts/marker 2>&1'" | sed 's/^/BK   /'; }
-adb shell am start -W -n $p/.MainActivity; sleep 4; adb shell am force-stop $p
-adb shell "run-as $p mkdir -p files/datastore files/drafts"
-printf '\x0a\x0f\x0a\x05theme\x12\x06\x2a\x04dark' > /tmp/pb; adb push /tmp/pb /data/local/tmp/pb; adb shell chmod 644 /data/local/tmp/pb
-adb shell "run-as $p sh -c 'cat /data/local/tmp/pb > files/datastore/settings.preferences_pb; echo marker > files/drafts/marker'"
-look before
-adb shell bmgr enable true; adb shell bmgr list transports
-adb shell bmgr transport com.android.localtransport/.LocalTransport
-# A stopped app is never backed up.
-adb shell am start -W -n $p/.MainActivity; sleep 4; adb shell input keyevent HOME; sleep 2
-adb shell bmgr backupnow $p | sed 's/^/BK now /'
-adb shell am force-stop $p; adb shell pm clear $p; look cleared
-adb shell bmgr list sets | sed 's/^/BK sets /'
-adb shell bmgr restore 1 $p | sed 's/^/BK restore /'; sleep 5
-look after
-adb shell am start -W -n $p/.MainActivity; sleep 5; adb exec-out screencap -p > ui-results/shots/dbg-bk.png
-adb logcat -d | grep -iE "backup|restore" | grep -i "$p\|FullBackup\|PFTBT" | tail -20 | sed 's/^/BK log /'
-adb shell run-as $p cat files/datastore/settings.preferences_pb | grep -q dark && echo "BK RESULT settings came back" || echo "BK RESULT settings lost"
+adb install -r -t uitest/build/outputs/apk/debug/uitest-debug.apk || exit 1
+
+sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+if [ "$sdk" -ge 30 ]; then
+  adb shell appops set $pkg MANAGE_EXTERNAL_STORAGE allow
+else
+  adb shell pm grant $pkg android.permission.READ_EXTERNAL_STORAGE
+  adb shell pm grant $pkg android.permission.WRITE_EXTERNAL_STORAGE
+fi
+adb logcat -c || true
+
+filter=()
+if [ $# -gt 0 ]; then
+  list=$(printf ",$pkg.%s" "$@")
+  filter=(-e class "${list:1}")
+fi
+adb shell am instrument -w -r "${filter[@]}" \
+  $pkg/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$out/instrument.txt" | grep -E 'STATUS: test=|STATUS_CODE: (0|-)' || true
+
+adb logcat -d -v time '*:E' | tail -n 4000 > "$out/logcat-errors.txt"
+adb pull "/sdcard/Android/data/$pkg/files/shots" "$out/shots" > /dev/null || true
+
+python3 -I .github/scripts/ui-results.py "$out/instrument.txt" "$out/results.md"
+status=$?
+[ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$out/results.md" >> "$GITHUB_STEP_SUMMARY"
+cat "$out/results.md"
+exit $status

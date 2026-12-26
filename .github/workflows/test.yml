@@ -50,16 +50,36 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Backup 29
+          - name: tour 0
             api: 29
             profile: pixel_3a
-            part: b29
-            classes: "x"
-          - name: Backup 34
-            api: 34
-            profile: pixel_6
-            part: b34
-            classes: "x"
+            part: tour0
+            classes: "ScreenTour#light"
+          - name: tour 1
+            api: 29
+            profile: pixel_3a
+            part: tour1
+            classes: "ScreenTour#light"
+          - name: tour 2
+            api: 29
+            profile: pixel_3a
+            part: tour2
+            classes: "ScreenTour#light"
+          - name: back 3
+            api: 29
+            profile: pixel_3a
+            part: back3
+            classes: "LibraryTest#a_deleted_file_leaves_the_recent_list LibraryTest#recent_files_show_their_real_type_and_time LibraryTest#back_from_a_file_returns_to_its_folder EditorTest#word_wrap_setting_changes_the_editor"
+          - name: back 4
+            api: 29
+            profile: pixel_3a
+            part: back4
+            classes: "LibraryTest#a_deleted_file_leaves_the_recent_list LibraryTest#recent_files_show_their_real_type_and_time LibraryTest#back_from_a_file_returns_to_its_folder EditorTest#word_wrap_setting_changes_the_editor"
+          - name: back 5
+            api: 29
+            profile: pixel_3a
+            part: back5
+            classes: "LibraryTest#a_deleted_file_leaves_the_recent_list LibraryTest#recent_files_show_their_real_type_and_time LibraryTest#back_from_a_file_returns_to_its_folder EditorTest#word_wrap_setting_changes_the_editor"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -80,9 +100,9 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash .github/scripts/run-ui-tests.sh ${{ matrix.classes }}
-      - name: Print the pictures of failed tests
+      - name: Print pictures
         if: always()
-        run: for f in ui-results/shots/dbg-*.png; do case "$(basename "$f")" in ok-*) ;; *) echo "SHOT $(basename "$f")"; base64 -w 8000 "$f" | sed 's/^/B64 /';; esac; done; grep -E "AndroidRuntime|ANR|WebView|chromium" ui-results/logcat-errors.txt | tail -60 || true
+        run: ls ui-results/shots; for f in ui-results/shots/*.png; do echo "SHOT $(basename "$f")"; base64 -w 8000 "$f" | sed 's/^/B64 /'; done; grep -E "AndroidRuntime|ANR|WebView|chromium|cr_|RenderThread|DBG" ui-results/logcat-errors.txt | tail -60 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
