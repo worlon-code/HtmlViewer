@@ -7,7 +7,7 @@ adb shell appops set $U MANAGE_EXTERNAL_STORAGE allow
 for i in $(seq 40); do l=$(adb shell cat /proc/loadavg | cut -d. -f1); [ "${l:-9}" -lt 4 ] && break; sleep 4; done
 adb logcat -G 16M; adb logcat -c
 ( last=0; while sleep 2; do n=$(adb logcat -d -s HANG:E | grep -c "HANG "); [ "$n" -gt "$last" ] || continue; last=$n
-  echo "=== STUCK $n"; adb logcat -d -v time | grep -vE "chatty|audio" | grep -E "$P|HANG|killUid|MANAGE_EXTERNAL|Force stop|START u0|ANR|Waited" | cut -c1-240 | tail -40
+  echo "=== STUCK $n"; adb logcat -b main,system,events,crash -d -v time | grep -vE "chatty|audio|UiDevice|UiObject|By  " | grep -E "$P|HANG|killUid|MANAGE_EXTERNAL|Force stop|START u0|ANR|Waited|Killing|Start proc|died|am_kill|am_proc" | cut -c1-240 | tail -45
   pid=$(adb shell pidof $P | tr -d '\r'); echo "pid ${pid:-none}"
   [ -n "$pid" ] && adb shell debuggerd -b $pid | tr -d '\r' | sed -n '/sysTid='"$pid"'/,/^$/p' | cut -c1-170 | head -45
   [ -n "$pid" ] && { adb shell kill -3 $pid; sleep 2; f=$(adb shell ls -t /data/anr | tr -d '\r' | head -1); adb shell cat /data/anr/$f | grep -A40 '^"main"' | cut -c1-170 | head -45; }
