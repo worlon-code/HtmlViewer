@@ -13,7 +13,7 @@ data class TextFormat(
     val lineBreak: String = "\n"
 ) {
     val label: String
-        get() = charset.name().uppercase() + when (lineBreak) {
+        get() = CharsetChoices.labelOf(charset) + when (lineBreak) {
             "\r\n" -> " CRLF"
             "\r" -> " CR"
             else -> ""
@@ -22,6 +22,46 @@ data class TextFormat(
 
 /** [text] uses "\n" for line breaks, except in files that mix kinds: those keep their characters. */
 data class DecodedText(val text: String, val format: TextFormat)
+
+/** A character set as the list shows it. */
+data class CharsetChoice(val charset: Charset, val label: String, val hint: String)
+
+object CharsetChoices {
+    private val NAMES = listOf(
+        Triple("UTF-8", "UTF-8", "Most files today"),
+        Triple("UTF-16LE", "UTF-16", "Some Windows files"),
+        Triple("windows-1252", "Windows-1252", "Older western files"),
+        Triple("ISO-8859-1", "ISO-8859-1", "Latin 1"),
+        Triple("Shift_JIS", "Shift_JIS", "Japanese"),
+        Triple("Big5", "Big5", "Traditional Chinese"),
+        Triple("GB18030", "GB18030", "Simplified Chinese"),
+        Triple("EUC-JP", "EUC-JP", "Japanese"),
+        Triple("EUC-KR", "EUC-KR", "Korean"),
+        Triple("ISO-8859-2", "ISO-8859-2", "Central European"),
+        Triple("ISO-8859-15", "ISO-8859-15", "Latin 9, with the euro sign"),
+        Triple("windows-1250", "Windows-1250", "Central European"),
+        Triple("windows-1251", "Windows-1251", "Cyrillic"),
+        Triple("KOI8-R", "KOI8-R", "Russian"),
+        Triple("windows-1253", "Windows-1253", "Greek"),
+        Triple("windows-1254", "Windows-1254", "Turkish"),
+        Triple("windows-1255", "Windows-1255", "Hebrew"),
+        Triple("windows-1256", "Windows-1256", "Arabic"),
+        Triple("windows-1257", "Windows-1257", "Baltic"),
+        Triple("windows-1258", "Windows-1258", "Vietnamese")
+    )
+
+    /** How many of [all] show before "More character sets". */
+    const val COMMON = 6
+
+    val all: List<CharsetChoice> by lazy {
+        NAMES.mapNotNull { (name, label, hint) ->
+            runCatching { Charset.forName(name) }.getOrNull()?.takeIf { it.canEncode() }?.let { CharsetChoice(it, label, hint) }
+        }
+    }
+
+    fun labelOf(charset: Charset): String =
+        if (charset.name().startsWith("UTF-16")) "UTF-16" else all.find { it.charset == charset }?.label ?: charset.name()
+}
 
 object TextCodec {
 
@@ -39,6 +79,35 @@ object TextCodec {
         val text = if (lineBreak == "\n") raw else raw.replace(lineBreak, "\n")
         return DecodedText(text, TextFormat(charset, skip > 0, lineBreak))
     }
+
+    /**
+     * Reads the bytes in a character set that the person picked.
+     * Returns null when they don't fit it, because saving such a text would damage the file.
+     */
+    fun decodeAs(bytes: ByteArray, charset: Charset): DecodedText? {
+        val wide = charset.name().startsWith("UTF-16")
+        val (actual, mark) = when {
+            wide && bytes.startsWith(bomOf(Charsets.UTF_16BE)) -> Charsets.UTF_16BE to 2
+            wide && bytes.startsWith(bomOf(Charsets.UTF_16LE)) -> Charsets.UTF_16LE to 2
+            wide -> Charsets.UTF_16LE to 0
+            charset == Charsets.UTF_8 && bytes.startsWith(bomOf(Charsets.UTF_8)) -> charset to 3
+            else -> charset to 0
+        }
+        val raw = decodeStrict(bytes, mark, actual) ?: return null
+        val lineBreak = lineBreakOf(raw)
+        val format = TextFormat(actual, mark > 0, lineBreak)
+        val text = if (lineBreak == "\n") raw else raw.replace(lineBreak, "\n")
+        return DecodedText(text, format).takeIf { encode(text, format)?.contentEquals(bytes) == true }
+    }
+
+    /** How a file is stored after the person picks [charset] for it. UTF-16 files need their mark. */
+    fun formatFor(charset: Charset, old: TextFormat): TextFormat = when {
+        charset.name().startsWith("UTF-16") -> old.copy(charset = Charsets.UTF_16LE, bom = true)
+        charset == old.charset -> old
+        else -> old.copy(charset = charset, bom = false)
+    }
+
+    private fun ByteArray.startsWith(start: ByteArray) = size >= start.size && start.indices.all { this[it] == start[it] }
 
     /** Returns null when the format's character set can't hold every character of [text]. */
     fun encode(text: String, format: TextFormat): ByteArray? {

@@ -2,6 +2,7 @@ package com.worlon.htmlviewer
 
 import com.worlon.htmlviewer.text.Csv
 import com.worlon.htmlviewer.text.Find
+import com.worlon.htmlviewer.text.PageLook
 import com.worlon.htmlviewer.text.PreviewHtml
 import com.worlon.htmlviewer.text.Syntax
 import com.worlon.htmlviewer.text.SyntaxColors
@@ -31,17 +32,17 @@ class TextToolsTest {
     @Test fun markdown() {
         val html = PreviewHtml.markdown(
             "# One\n#### Four\n\n1. a\n2. b\n   - c\n\n[link](https://example.com) ~~old~~\n\n| A |\n|---|\n| c |\n\nline one\nline two\n",
-            dark = false
+            PageLook.LIGHT
         )
-        for (part in listOf("<h4>Four</h4>", "<ol>", "href=\"https://example.com\">link</a>", "<del>old</del>", "<td>c</td>", "line one\nline two")) {
+        for (part in listOf("<h4 id=\"four\">Four</h4>", "<ol>", "href=\"https://example.com\">link</a>", "<del>old</del>", "<td>c</td>", "line one\nline two")) {
             assertTrue("$part is missing", html.contains(part))
         }
     }
 
     @Test fun textInAPreviewNeverRunsAsCode() {
         val bad = "<script>alert(1)</script>"
-        assertFalse(PreviewHtml.markdown("$bad\n\n[x](javascript:alert(1))", true).let { "<script" in it || "javascript:" in it })
-        assertFalse(PreviewHtml.csv("a\n$bad", true).contains("<script"))
+        assertFalse(PreviewHtml.markdown("$bad\n\n[x](javascript:alert(1))", PageLook.DARK).let { "<script" in it || "javascript:" in it })
+        assertFalse(PreviewHtml.csv("a\n$bad", PageLook.DARK).contains("<script"))
         assertFalse(PreviewHtml.newPage("</title>$bad").contains("<script"))
     }
 

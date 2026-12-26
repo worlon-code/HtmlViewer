@@ -49,7 +49,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
-    private val services by lazy { Services(this) }
+    private val services by lazy { Services.of(this) }
 
     /** A file from another app, while the person has not chosen what to do with it. */
     private var sharedUri by mutableStateOf<Uri?>(null)

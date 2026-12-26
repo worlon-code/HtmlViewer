@@ -27,15 +27,18 @@ class Shortcuts(private val settings: SettingsRepository) {
         when {
             item.uri == old -> item.copy(uri = new, name = newName, mimeType = FileTypes.mimeType(newName) ?: item.mimeType)
             // Inside a renamed folder.
-            old.scheme == "file" && item.uri.toString().startsWith("$old/") ->
+            item.uri.toString().startsWith(old.toString() + slash(old)) ->
                 item.copy(uri = Uri.parse(new.toString() + item.uri.toString().removePrefix(old.toString())))
             else -> item
         }
     }
 
     suspend fun deleted(uri: Uri) = change { item ->
-        item.takeUnless { it.uri == uri || it.uri.toString().startsWith("$uri/") }
+        item.takeUnless { it.uri == uri || it.uri.toString().startsWith(uri.toString() + slash(uri)) }
     }
+
+    /** Addresses of documents in a picked folder have their slashes written this way. */
+    private fun slash(uri: Uri) = if (uri.scheme == "file") "/" else "%2F"
 
     private suspend fun change(edit: (FileItem) -> FileItem?) {
         settings.updateRecentFiles { write(read(it).mapNotNull(edit)) }

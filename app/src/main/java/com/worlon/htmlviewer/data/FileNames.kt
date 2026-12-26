@@ -4,6 +4,7 @@ object FileNames {
 
     private const val FORBIDDEN = "\\/:*?\"<>|"
     private const val MAX_BYTES = 240
+    private const val BIN_MARK = ".deleted-"
 
     /** Says what is wrong with a name the person typed, or returns null when it is fine. */
     fun problemWith(name: String): String? {
@@ -37,6 +38,11 @@ object FileNames {
         return generateSequence(1) { it + 1 }.map { "$base ($it)$end" }.first { !isTaken(it) }
     }
 
+    /** A name for something that waits in the bin. It keeps its ending, so that its type stays the same. */
+    fun binned(name: String, now: Long): String = clean("$BIN_MARK$now-$name")
+
+    fun isBinned(name: String): Boolean = name.startsWith(BIN_MARK)
+
     fun extension(name: String): String = name.substringAfterLast('.', "").lowercase()
 }
 
@@ -46,16 +52,40 @@ object FileTypes {
     private val MIME = mapOf(
         "html" to "text/html", "htm" to "text/html", "xhtml" to "application/xhtml+xml",
         "css" to "text/css", "js" to "text/javascript", "mjs" to "text/javascript",
-        "json" to "application/json", "xml" to "text/xml", "csv" to "text/csv",
+        "json" to "application/json", "xml" to "text/xml", "csv" to "text/csv", "tsv" to "text/tab-separated-values",
         "md" to "text/markdown", "markdown" to "text/markdown", "txt" to "text/plain",
         "srt" to "application/x-subrip", "vtt" to "text/vtt"
     )
     private val PAGES = setOf("html", "htm", "xhtml")
     private val MARKDOWN = setOf("md", "markdown")
+    private val SUBTITLES = setOf("srt", "vtt")
+    private val PICTURES = setOf("jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "ico", "avif")
 
     fun mimeType(name: String): String? = MIME[FileNames.extension(name)]
     fun isPage(name: String) = FileNames.extension(name) in PAGES
     fun isMarkdown(name: String) = FileNames.extension(name) in MARKDOWN
-    fun isCsv(name: String) = FileNames.extension(name) == "csv"
-    fun hasPreview(name: String) = isPage(name) || isMarkdown(name) || isCsv(name)
+    fun isCsv(name: String) = FileNames.extension(name).let { it == "csv" || it == "tsv" }
+    fun isSubtitle(name: String) = FileNames.extension(name) in SUBTITLES
+    fun isPicture(name: String) = FileNames.extension(name) in PICTURES
+    fun hasPreview(name: String) = isPage(name) || isMarkdown(name) || isCsv(name) || isSubtitle(name)
+
+    /** What a kind of file is called on the Details screen. */
+    fun label(name: String, isDirectory: Boolean = false): String {
+        val extension = FileNames.extension(name)
+        return when {
+            isDirectory -> "Folder"
+            isPage(name) -> "Web page"
+            isMarkdown(name) -> "Markdown text"
+            isCsv(name) -> "Table"
+            isSubtitle(name) -> "Subtitles"
+            isPicture(name) -> "Picture"
+            extension == "css" -> "Style sheet"
+            extension == "js" || extension == "mjs" -> "Script"
+            extension == "json" -> "JSON data"
+            extension == "xml" -> "XML data"
+            extension == "txt" || extension == "log" -> "Text"
+            extension.isEmpty() -> "File"
+            else -> "${extension.uppercase()} file"
+        }
+    }
 }

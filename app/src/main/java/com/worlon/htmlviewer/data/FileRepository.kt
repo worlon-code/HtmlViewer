@@ -10,16 +10,22 @@ import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
+import android.system.ErrnoException
 import android.system.Os
+import android.system.OsConstants
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.charset.Charset
 
 /** Something that went wrong with a file, in words the person can read. */
 class FileProblem(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -47,7 +53,7 @@ class FileRepository(context: Context) {
         if (file != null) {
             val children = file.listFiles()
                 ?: throw FileProblem(if (file.exists()) "The app is not allowed to look in this folder." else "This folder no longer exists.")
-            children.map { it.toItem() }
+            children.map { it.toItem() }.filterNot { FileNames.isBinned(it.name) }
         } else {
             val parent = folder.asDocument()
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(parent, DocumentsContract.getDocumentId(parent))
@@ -60,7 +66,7 @@ class FileRepository(context: Context) {
                 generateSequence { if (it.moveToNext()) it else null }.map { row ->
                     val id = row.string(Document.COLUMN_DOCUMENT_ID).orEmpty()
                     row.toItem(DocumentsContract.buildDocumentUriUsingTree(parent, id), id)
-                }.toList()
+                }.filterNot { FileNames.isBinned(it.name) }.toList()
             }
         }
     }
@@ -83,13 +89,23 @@ class FileRepository(context: Context) {
     /** How many files a folder holds, counting its subfolders. Stops at [limit]. */
     suspend fun countFiles(folder: Uri, limit: Int = 1_000): Int = work("open this folder") {
         val file = folder.asFile()
-        if (file != null) return@work file.walkTopDown().filter { it.isFile }.take(limit).count()
+        if (file != null) {
+            return@work file.walkTopDown().filter { it.isFile && !FileNames.isBinned(it.name) }.take(limit).count()
+        }
         val waiting = ArrayDeque(listOf(folder))
         var count = 0
         while (waiting.isNotEmpty() && count < limit) {
             for (child in listFiles(waiting.removeFirst())) if (child.isDirectory) waiting += child.uri else count++
         }
         minOf(count, limit)
+    }
+
+    /** How many files and folders are right inside [folder], or null when the app can't look there. */
+    suspend fun countItems(folder: Uri): Int? = try {
+        val names = withContext(Dispatchers.IO) { folder.asFile()?.list() }
+        names?.count { !FileNames.isBinned(it) } ?: listFiles(folder).size
+    } catch (e: FileProblem) {
+        null
     }
 
     /** Whether [folder] can be opened with the access that the app has right now. */
@@ -142,6 +158,12 @@ class FileRepository(context: Context) {
         return if (path.isEmpty()) place else "$place/$path"
     }
 
+    /** The name of the folder that a file is in, for below its own name. */
+    fun placeOf(uri: Uri): String {
+        val folder = folderOf(uri) ?: return if (canManage(uri)) "" else "From another app"
+        return describe(folder).trimEnd('/').substringAfterLast('/')
+    }
+
     // endregion
 
     // region Reading and writing
@@ -162,10 +184,12 @@ class FileRepository(context: Context) {
         }
     }
 
-    suspend fun readText(uri: Uri, limit: Int = MAX_TEXT_BYTES): LoadedText {
+    /** Reads a file in [charset], or in the character set that its bytes point to. */
+    suspend fun readText(uri: Uri, limit: Int = MAX_SHOWN_BYTES, charset: Charset? = null): LoadedText {
         val bytes = readBytes(uri, limit)
-        val decoded = withContext(Dispatchers.Default) { TextCodec.decode(bytes) }
-            ?: throw FileProblem("This is not a text file, so it can't be shown as text.")
+        val decoded = withContext(Dispatchers.Default) {
+            charset?.let { TextCodec.decodeAs(bytes, it) } ?: TextCodec.decode(bytes)
+        } ?: throw FileProblem("This is not a text file, so it can't be shown as text.")
         return LoadedText(decoded.text, decoded.format, bytes)
     }
 
@@ -234,7 +258,7 @@ class FileRepository(context: Context) {
         out.use { it.write(bytes) }
     }
 
-    private fun open(uri: Uri): InputStream {
+    fun open(uri: Uri): InputStream {
         val file = uri.asFile()
         if (file != null) {
             if (!file.exists()) throw FileProblem("This file no longer exists.")
@@ -277,13 +301,162 @@ class FileRepository(context: Context) {
         }
     }
 
-    /** Puts a copy of [source] in [folder], under a new name when its own is taken. */
-    suspend fun copyInto(folder: Uri, source: Uri, name: String): Uri =
-        saveInto(folder, name, readBytes(source, MAX_COPY_BYTES))
+    /** Puts a copy of one file in [folder], under a new name when its own is taken. */
+    suspend fun copyInto(folder: Uri, source: Uri, name: String): Uri = work("copy this file") {
+        copyFile(source, folder, freeName(folder, name))
+    }
 
-    suspend fun saveInto(folder: Uri, name: String, bytes: ByteArray): Uri {
+    suspend fun saveInto(folder: Uri, name: String, bytes: ByteArray): Uri =
+        createFile(folder, freeName(folder, name), bytes)
+
+    /** Copies a file, or a folder with everything in it. Takes a new name when its own is taken. */
+    suspend fun copy(uri: Uri, folder: Uri): Uri = work("copy this") {
+        checkNotInside(uri, folder)
+        val item = details(uri) ?: throw FileProblem("This file no longer exists.")
+        copyTree(item, folder, freeName(folder, item.name))
+    }
+
+    /** Moves a file or a folder. Takes a new name when its own is taken. */
+    suspend fun move(uri: Uri, folder: Uri): Uri = work("move this") {
+        checkNotInside(uri, folder)
+        val item = details(uri) ?: throw FileProblem("This file no longer exists.")
+        if (isIn(uri, folder)) return@work uri
+        val name = freeName(folder, item.name)
+        val file = uri.asFile()
+        val target = folder.asFile()
+        if (file != null && target != null) {
+            val new = File(target, name)
+            try {
+                Os.rename(file.path, new.path)
+                return@work Uri.fromFile(new)
+            } catch (e: ErrnoException) {
+                if (e.errno != OsConstants.EXDEV) throw e
+                // On another storage, such as a memory card: copy it and delete the old one.
+            }
+        } else if (file == null && target == null && name == item.name) {
+            moveDocument(uri, folder)?.let { return@work it }
+        }
+        val copy = copyTree(item, folder, name)
+        try {
+            delete(uri)
+        } catch (e: FileProblem) {
+            throw FileProblem("\"${item.name}\" was copied, but the old one could not be deleted.", e)
+        }
+        copy
+    }
+
+    /** Hides something that is about to be deleted. [restore] brings it back, [delete] ends it. */
+    suspend fun hide(item: FileItem): Uri = work("delete this") {
+        rename(item.uri, FileNames.binned(item.name, System.currentTimeMillis()))
+    }
+
+    suspend fun restore(hidden: Uri, name: String): Uri = work("bring this back") {
+        val file = hidden.asFile()
+        val free = if (file == null) name else FileNames.unique(name) { File(file.parentFile, it).exists() }
+        rename(hidden, free)
+    }
+
+    private suspend fun freeName(folder: Uri, name: String): String {
         val taken = listFiles(folder).map { it.name.lowercase() }.toSet()
-        return createFile(folder, FileNames.unique(FileNames.clean(name)) { it.lowercase() in taken }, bytes)
+        return FileNames.unique(FileNames.clean(name)) { it.lowercase() in taken }
+    }
+
+    private suspend fun copyTree(item: FileItem, folder: Uri, name: String): Uri {
+        if (!item.isDirectory) return copyFile(item.uri, folder, name)
+        val new = createDirectory(folder, name)
+        try {
+            for (child in listFiles(item.uri)) copyTree(child, new, child.name)
+        } catch (e: Exception) {
+            withContext(NonCancellable) { runCatching { delete(new) } }
+            throw e
+        }
+        return new
+    }
+
+    private suspend fun copyFile(source: Uri, folder: Uri, name: String): Uri {
+        open(source).use { input ->
+            val new = createFile(folder, name)
+            try {
+                val out = new.asFile()?.outputStream() ?: resolver.openOutputStream(new, "w")
+                    ?: throw FileProblem("The file could not be made here.")
+                out.use {
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        it.write(buffer, 0, count)
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(NonCancellable) { runCatching { delete(new) } }
+                throw e
+            }
+            return new
+        }
+    }
+
+    /** Asks the app that holds a document to move it. Returns null when it can't. */
+    private fun moveDocument(uri: Uri, folder: Uri): Uri? = try {
+        val parent = idsTo(uri)?.dropLast(1)?.lastOrNull()
+        parent?.let {
+            DocumentsContract.moveDocument(
+                resolver, uri, DocumentsContract.buildDocumentUriUsingTree(uri, it), folder.asDocument()
+            )
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun isIn(uri: Uri, folder: Uri): Boolean {
+        val file = uri.asFile()
+        val target = folder.asFile()
+        if (file != null && target != null) return file.canonicalFile.parentFile == target.canonicalFile
+        if (file != null || target != null) return false
+        return idsTo(uri)?.dropLast(1)?.lastOrNull() == DocumentsContract.getDocumentId(folder.asDocument())
+    }
+
+    private fun checkNotInside(uri: Uri, folder: Uri) {
+        val file = uri.asFile()
+        val target = folder.asFile()
+        val inside = if (file != null && target != null) {
+            target.canonicalFile.startsWith(file.canonicalFile)
+        } else if (file == null && target == null) {
+            idsTo(folder.asDocument())?.contains(DocumentsContract.getDocumentId(uri)) == true
+        } else {
+            false
+        }
+        if (inside) throw FileProblem("A folder can't go into itself.")
+    }
+
+    /** The documents from the picked folder down to [uri]. Returns null when the app that holds them doesn't say. */
+    private fun idsTo(uri: Uri): List<String>? = try {
+        DocumentsContract.findDocumentPath(resolver, uri)?.path
+    } catch (e: Exception) {
+        null
+    }
+
+    // endregion
+
+    // region Beside a page in a picked folder
+
+    /** The names that lead from the picked folder to [uri], or null when it is not in one. */
+    fun pathInPickedFolder(uri: Uri): List<String>? {
+        if (uri.asFile() != null || !DocumentsContract.isTreeUri(uri)) return null
+        val ids = idsTo(uri) ?: return null
+        return ids.drop(1).map { details(DocumentsContract.buildDocumentUriUsingTree(uri, it))?.name ?: return null }
+    }
+
+    /** The root of the picked folder that [uri] is in. */
+    fun pickedFolder(uri: Uri): Uri =
+        DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+
+    /** The folder that a file is in, or null when only its app knows. */
+    fun folderOf(uri: Uri): Uri? {
+        uri.asFile()?.let { return it.parentFile?.let(Uri::fromFile) }
+        if (!DocumentsContract.isTreeUri(uri)) return null
+        val parent = idsTo(uri)?.dropLast(1)?.lastOrNull() ?: return null
+        return DocumentsContract.buildDocumentUriUsingTree(uri, parent)
     }
 
     suspend fun rename(uri: Uri, newName: String): Uri = work("rename this") {
@@ -405,8 +578,10 @@ class FileRepository(context: Context) {
     }
 
     companion object {
-        /** Android's text field gets too slow to use with more than this. */
-        const val MAX_TEXT_BYTES = 2 * 1024 * 1024
-        private const val MAX_COPY_BYTES = 100 * 1024 * 1024
+        /** The largest text that the app turns into a page, or shows in one piece in the editor. */
+        const val MAX_SHOWN_BYTES = 2 * 1024 * 1024
+
+        /** The editor shows larger files in parts, up to this size. */
+        const val MAX_EDIT_BYTES = 20 * 1024 * 1024
     }
 }
