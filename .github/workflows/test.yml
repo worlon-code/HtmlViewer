@@ -50,36 +50,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: tour 0
-            api: 29
-            profile: pixel_3a
-            part: tour0
-            classes: "ScreenTour#light"
-          - name: tour 1
-            api: 29
-            profile: pixel_3a
-            part: tour1
-            classes: "ScreenTour#light"
-          - name: tour 2
-            api: 29
-            profile: pixel_3a
-            part: tour2
-            classes: "ScreenTour#light"
-          - name: tour 3
-            api: 29
-            profile: pixel_3a
-            part: back3
-            classes: "ScreenTour#light"
-          - name: back 4
-            api: 29
-            profile: pixel_3a
-            part: back4
-            classes: "LibraryTest#a_deleted_file_leaves_the_recent_list LibraryTest#recent_files_show_their_real_type_and_time LibraryTest#back_from_a_file_returns_to_its_folder EditorTest#word_wrap_setting_changes_the_editor"
-          - name: back 5
-            api: 29
-            profile: pixel_3a
-            part: back5
-            classes: "LibraryTest#a_deleted_file_leaves_the_recent_list LibraryTest#recent_files_show_their_real_type_and_time LibraryTest#back_from_a_file_returns_to_its_folder EditorTest#word_wrap_setting_changes_the_editor"
+          - name: phone a
+            api: 34
+            profile: pixel_6
+            part: pa
+            classes: "EditorTest#edit_and_save LibraryTest#rename_from_the_file_menu LibraryTest#details_from_the_file_menu"
+          - name: phone b
+            api: 34
+            profile: pixel_6
+            part: pb
+            classes: "LibraryTest#rename_from_the_file_menu LibraryTest#a_deleted_file_leaves_the_recent_list PreviewTest"
+          - name: phone c
+            api: 34
+            profile: pixel_6
+            part: pc
+            classes: "ScreenTour#light LibraryTest#back_from_a_file_returns_to_its_folder"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
