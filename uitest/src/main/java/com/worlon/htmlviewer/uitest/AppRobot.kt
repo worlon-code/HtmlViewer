@@ -50,16 +50,14 @@ class AppRobot {
 
     /** On a slow emulator Android's own home screen can hang, and the box about it covers every app. */
     private fun closeBoxAboutAnotherApp() {
-        repeat(5) {
-            val box = waitFor(0) { device.findObject(containing("isn't responding")) } ?: return
-            if (box.text.startsWith(APP_NAME)) return
-            waitFor(0) { device.findObject(text("Wait")) }?.click()
-            SystemClock.sleep(1_000)
-        }
+        val box = device.findObject(containing("isn't responding")) ?: return
+        if (box.text.startsWith(APP_NAME)) return
+        (device.findObject(text("Close app")) ?: device.findObject(text("Wait")))?.click()
+        SystemClock.sleep(1_000)
+        lookAgain()
     }
 
     fun reset() {
-        closeBoxAboutAnotherApp()
         shell("cmd uimode night no")
         shell("am force-stop $APP")
         shell("pm clear $APP")
@@ -79,8 +77,8 @@ class AppRobot {
     }
 
     fun start() {
-        shell("am start -W -n $APP/.MainActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
-        closeBoxAboutAnotherApp()
+        // Without -W, which now and then never returns on Android 14.
+        shell("am start -n $APP/.MainActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
         assertTrue("The app did not come to the front", has(By.pkg(APP), 30_000))
     }
 
@@ -130,6 +128,7 @@ class AppRobot {
         while (true) {
             lookAgain()
             try {
+                closeBoxAboutAnotherApp()
                 look()?.let { return it }
             } catch (e: StaleObjectException) {
                 // The screen changed while it was read.
