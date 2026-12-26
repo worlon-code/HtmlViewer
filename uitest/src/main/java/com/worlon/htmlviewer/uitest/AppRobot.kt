@@ -146,9 +146,10 @@ class AppRobot {
 
     /** The large text area of the editor. */
     fun editor(): UiObject2 {
-        find(By.clazz("android.widget.EditText"))
-        return device.findObjects(By.clazz("android.widget.EditText"))
-            .maxByOrNull { it.visibleBounds.height() }!!
+        // The first editor was a field inside a sideways scroller, and Android names it after the scroller.
+        val kinds = By.clazz(Pattern.compile("android.widget.(EditText|HorizontalScrollView)"))
+        find(kinds)
+        return device.findObjects(kinds).maxByOrNull { it.visibleBounds.height() }!!
     }
 
     fun type(value: String) {

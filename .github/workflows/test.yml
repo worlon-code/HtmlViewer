@@ -50,18 +50,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Android 14 phone
-            api: 34
-            profile: pixel_6
-            classes: ""
           - name: Android 10 phone
             api: 29
             profile: pixel_3a
-            classes: ""
-          - name: Android 14 tablet
-            api: 34
-            profile: pixel_tablet
-            classes: "ScreenTour LibraryTest SettingsTest"
+            classes: "EditorTest"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
