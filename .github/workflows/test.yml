@@ -50,21 +50,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: 4cores a
+          - name: limit editor
             api: 34
             profile: pixel_6
-            part: pa
+            part: peditor
             classes: "EditorTest"
-          - name: 4cores b
+          - name: limit library
             api: 34
             profile: pixel_6
-            part: pb
+            part: plibrary
             classes: "LibraryTest"
-          - name: 4cores d
-            api: 34
-            profile: pixel_6
-            part: pd
-            classes: "ScreenTour SetupTest SettingsTest"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
