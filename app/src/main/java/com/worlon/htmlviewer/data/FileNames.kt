@@ -54,7 +54,7 @@ object FileTypes {
         "css" to "text/css", "js" to "text/javascript", "mjs" to "text/javascript",
         "json" to "application/json", "xml" to "text/xml", "csv" to "text/csv", "tsv" to "text/tab-separated-values",
         "md" to "text/markdown", "markdown" to "text/markdown", "txt" to "text/plain",
-        "srt" to "application/x-subrip", "vtt" to "text/vtt"
+        "srt" to "application/x-subrip", "vtt" to "text/vtt", "dbml" to "text/plain"
     )
     private val PAGES = setOf("html", "htm", "xhtml")
     private val MARKDOWN = setOf("md", "markdown")
@@ -67,7 +67,10 @@ object FileTypes {
     fun isCsv(name: String) = FileNames.extension(name).let { it == "csv" || it == "tsv" }
     fun isSubtitle(name: String) = FileNames.extension(name) in SUBTITLES
     fun isPicture(name: String) = FileNames.extension(name) in PICTURES
-    fun hasPreview(name: String) = isPage(name) || isMarkdown(name) || isCsv(name) || isSubtitle(name)
+    fun isJson(name: String) = FileNames.extension(name) == "json"
+    fun isDbml(name: String) = FileNames.extension(name) == "dbml"
+    fun hasPreview(name: String) =
+        isPage(name) || isMarkdown(name) || isCsv(name) || isSubtitle(name) || isJson(name) || isDbml(name)
 
     /** What a kind of file is called on the Details screen. */
     fun label(name: String, isDirectory: Boolean = false): String {
@@ -78,6 +81,7 @@ object FileTypes {
             isMarkdown(name) -> "Markdown text"
             isCsv(name) -> "Table"
             isSubtitle(name) -> "Subtitles"
+            isDbml(name) -> "Database schema"
             isPicture(name) -> "Picture"
             extension == "css" -> "Style sheet"
             extension == "js" || extension == "mjs" -> "Script"

@@ -66,7 +66,7 @@ jobs:
             api: 34
             profile: pixel_6
             part: editor
-            classes: "EditorTest FeatureTest"
+            classes: "EditorTest FeatureTest DataViewTest PageToolsTest"
           - name: Android 14 phone, preview
             api: 34
             profile: pixel_6
@@ -81,7 +81,7 @@ jobs:
             api: 29
             profile: pixel_3a
             part: pages
-            classes: "EditorTest PreviewTest OpenWithTest FeatureTest"
+            classes: "EditorTest PreviewTest OpenWithTest FeatureTest DataViewTest"
           - name: Android 14 tablet, pictures and settings
             api: 34
             profile: pixel_tablet

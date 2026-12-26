@@ -157,7 +157,7 @@ fun FileTile(name: String, isDirectory: Boolean, modifier: Modifier = Modifier, 
 private fun kindOf(name: String): String = when (val ending = FileNames.extension(name)) {
     "css", "json" -> ending
     "js", "mjs", "ts" -> "js"
-    "xml", "svg" -> "json"
+    "xml", "svg", "dbml" -> "json"
     else -> when {
         FileTypes.isPage(name) -> "html"
         FileTypes.isMarkdown(name) -> "md"

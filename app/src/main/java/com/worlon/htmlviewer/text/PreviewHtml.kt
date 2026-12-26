@@ -133,7 +133,7 @@ object PreviewHtml {
         }
     }
 
-    private fun page(body: String, look: PageLook): String = """<!DOCTYPE html><html><head><meta charset="utf-8">
+    internal fun page(body: String, look: PageLook): String = """<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root { color-scheme: ${if (look == PageLook.LIGHT) "light" else "dark"}; ${colors(look)} }
