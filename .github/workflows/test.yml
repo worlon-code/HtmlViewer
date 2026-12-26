@@ -66,7 +66,7 @@ jobs:
             api: 34
             profile: pixel_6
             part: editor
-            classes: "EditorTest"
+            classes: "EditorTest FeatureTest"
           - name: Android 14 phone, preview
             api: 34
             profile: pixel_6
@@ -81,7 +81,7 @@ jobs:
             api: 29
             profile: pixel_3a
             part: pages
-            classes: "EditorTest PreviewTest OpenWithTest"
+            classes: "EditorTest PreviewTest OpenWithTest FeatureTest"
           - name: Android 14 tablet, pictures and settings
             api: 34
             profile: pixel_tablet
@@ -91,7 +91,7 @@ jobs:
             api: 34
             profile: pixel_tablet
             part: files
-            classes: "LibraryTest"
+            classes: "LibraryTest TwoPaneTest"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

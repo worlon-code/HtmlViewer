@@ -37,6 +37,11 @@ class UndoHistory(private val maxEdits: Int = 1_000, private val maxChars: Int =
         undone.clear()
     }
 
+    /** The next change starts a step of its own, such as around a replace. */
+    fun seal() {
+        done.lastOrNull()?.open = false
+    }
+
     fun record(edit: TextEdit, now: Long) {
         undone.clear()
         val last = done.lastOrNull()

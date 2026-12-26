@@ -10,11 +10,11 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,30 +23,31 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.worlon.htmlviewer.Services
 import com.worlon.htmlviewer.data.hasFullAccess
 import com.worlon.htmlviewer.data.storagePermissions
+import com.worlon.htmlviewer.ui.common.FileTile
 import com.worlon.htmlviewer.ui.common.rememberFolderPicker
+import com.worlon.htmlviewer.ui.theme.palette
 import kotlinx.coroutines.launch
-
 @Composable
 fun SetupScreen(
     services: Services,
@@ -98,97 +99,69 @@ fun SetupScreen(
         }
     }
 
+    Surface(modifier = Modifier.fillMaxSize(), color = palette.background, contentColor = palette.ink) {
+        // At the bottom when there is room, and scrolling when there isn't.
+        BoxWithConstraints {
+            val fullHeight = maxHeight
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Column(
+                    modifier = Modifier.widthIn(max = 480.dp).heightIn(min = fullHeight).padding(bottom = 12.dp),
+                    verticalArrangement = Arrangement.Bottom
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 28.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        for (name in listOf("a.html", "a.css", "a.md", "a.csv")) FileTile(name, false, big = true)
+                    }
+                    Text(
+                        "Where are\nyour files?",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 34.sp, lineHeight = 39.sp),
+                        modifier = Modifier.padding(horizontal = 24.dp).semantics { heading() }
+                    )
+                    Text(
+                        "Pick what the app may open. You can change it later in Settings.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = palette.muted,
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 26.dp)
+                    )
+                    Choice(
+                        Icons.Outlined.PhoneAndroid, "All files on this phone",
+                        "Pages load their styles and pictures, and every folder is open to you.",
+                        isMain = true, onClick = ::askForStorage
+                    )
+                    Choice(
+                        Icons.Outlined.FolderOpen, "One folder",
+                        "The app sees only the folder you choose.", onClick = pickFolder
+                    )
+                    Choice(
+                        Icons.Outlined.Inventory2, "The app's own folder",
+                        "No permission needed. Good for trying it out.",
+                        onClick = { use(Uri.fromFile(services.files.appFolder)) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Choice(icon: ImageVector, title: String, note: String, isMain: Boolean = false, onClick: () -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = if (isMain) palette.primary else palette.panel,
+        contentColor = if (isMain) palette.onPrimary else palette.ink
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = Icons.Filled.FolderOpen,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(96.dp)
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Text(
-                text = "HTML Viewer & Editor",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = MaterialTheme.colorScheme.onBackground
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = "To browse and manage your local code and web files, the app needs access to a working directory.",
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(40.dp))
-
-            Button(
-                onClick = ::askForStorage,
-                modifier = Modifier
-                    .widthIn(max = 480.dp)
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                )
-            ) {
-                Text(
-                    text = "Grant Full Storage Access",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            OutlinedButton(
-                onClick = pickFolder,
-                modifier = Modifier
-                    .widthIn(max = 480.dp)
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(
-                    text = "Choose a Folder",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            OutlinedButton(
-                onClick = { use(Uri.fromFile(services.files.appFolder)) },
-                modifier = Modifier
-                    .widthIn(max = 480.dp)
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(
-                    text = "Use the App's Own Folder",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+        Row(modifier = Modifier.padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(note, style = MaterialTheme.typography.bodyMedium, color = if (isMain) palette.onPrimary else palette.muted)
             }
         }
     }

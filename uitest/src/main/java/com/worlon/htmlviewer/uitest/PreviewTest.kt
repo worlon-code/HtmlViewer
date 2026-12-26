@@ -45,7 +45,7 @@ class PreviewTest : ScreenTest() {
         app.put("page.html", "<p>hello</p>")
         open("page.html", "hello")
         app.tapDesc("Menu"); app.tapText("Details")
-        app.find(app.text("Last Modified"))
+        app.find(app.text("Changed"))
         assertFalse("The place is shown as a web address", app.has(app.containing("file:///"), 500))
     }
 
@@ -78,7 +78,7 @@ class PreviewTest : ScreenTest() {
         val file = app.put("page.html", "<p>hello</p>")
         open("page.html", "hello")
         app.tapDesc("Menu"); app.tapText("Delete")
-        app.find(app.containing("Are you sure")); app.tapText("Delete")
+        app.find(app.text("page.html deleted"))
         Thread.sleep(1_500)
         assertFalse(file.exists())
         assertFalse(app.has(app.text("page.html"), 1_000))

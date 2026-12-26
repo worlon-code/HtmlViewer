@@ -36,7 +36,10 @@ class Highlights(
     val version: Int,
     val tokens: List<Token> = emptyList(),
     val matches: List<Int> = emptyList(),
-    val matchLength: Int = 0
+    val matchLength: Int = 0,
+    /** Every match in the whole text, also outside the part that the field holds. */
+    val all: List<Int> = emptyList(),
+    val epoch: Int = 0
 )
 
 /**
@@ -44,7 +47,14 @@ class Highlights(
  * lays out only the paragraph that changes, with line numbers beside it.
  */
 @SuppressLint("ViewConstructor", "SetTextI18n")
-class CodeEditor(context: Context, text: String, version: Int, selection: IntRange) : ScrollView(context) {
+class CodeEditor(
+    context: Context,
+    text: String,
+    version: Int,
+    selection: IntRange,
+    /** How many lines of the file come before [text], when it is a part of a large one. */
+    private val linesBefore: Int = 0
+) : ScrollView(context) {
 
     /** Called for every change made here, but not for those made through [apply]. */
     var onEdit: (TextEdit) -> Unit = {}
@@ -66,6 +76,8 @@ class CodeEditor(context: Context, text: String, version: Int, selection: IntRan
         field.version = version
         field.show(text)
         field.setSelection(selection.first.coerceIn(0, text.length), selection.last.coerceIn(0, text.length))
+        // Shows where a search or "Go to line" led to.
+        if (selection.first > 0) post { reveal(selection.first.coerceAtMost(field.length())) }
         // Colors only what is near the screen, because each colored piece costs time.
         setOnScrollChangeListener { _, _, _, _, _ -> colorVisible() }
         field.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> colorVisible() }
@@ -280,7 +292,7 @@ class CodeEditor(context: Context, text: String, version: Int, selection: IntRan
 
         private fun updateGutter() {
             numberPaint.textSize = textSize
-            val digits = lines.toString().length.coerceAtLeast(2)
+            val digits = (linesBefore + lines).toString().length.coerceAtLeast(2)
             val left = numberPaint.measureText("0".repeat(digits)).toInt() + 3 * space
             if (left != paddingLeft) setPadding(left, space, space, space)
         }
@@ -312,7 +324,7 @@ class CodeEditor(context: Context, text: String, version: Int, selection: IntRan
             for (i in layout.getLineForVertical((clip.top - offset).coerceAtLeast(0))..last) {
                 val start = layout.getLineStart(i)
                 if (start > 0 && content[start - 1] != '\n') continue // a wrapped line goes on
-                val number = (numberLines.lineAt(content, start) + 1).toString()
+                val number = (linesBefore + numberLines.lineAt(content, start) + 1).toString()
                 canvas.drawText(number, right - space, (layout.getLineBaseline(i) + offset).toFloat(), numberPaint)
             }
         }

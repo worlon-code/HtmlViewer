@@ -7,21 +7,13 @@ import android.os.Environment
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.SaveAs
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,9 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import com.worlon.htmlviewer.data.FileItem
@@ -39,14 +28,20 @@ import com.worlon.htmlviewer.data.FileNames
 import com.worlon.htmlviewer.data.FileProblem
 import com.worlon.htmlviewer.data.FileTypes
 import com.worlon.htmlviewer.data.hasFullAccess
+import com.worlon.htmlviewer.text.Amounts
 import com.worlon.htmlviewer.ui.AppNavigation
 import com.worlon.htmlviewer.ui.Screen
+import com.worlon.htmlviewer.ui.common.ActionRow
+import com.worlon.htmlviewer.ui.common.ButtonRow
+import com.worlon.htmlviewer.ui.common.GroupLine
+import com.worlon.htmlviewer.ui.common.PlainButton
+import com.worlon.htmlviewer.ui.common.Sheet
+import com.worlon.htmlviewer.ui.common.SheetHeader
 import com.worlon.htmlviewer.ui.theme.HTMLViewerTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
 class MainActivity : ComponentActivity() {
 
     private val services by lazy { Services.of(this) }
@@ -68,9 +63,8 @@ class MainActivity : ComponentActivity() {
                     val destination = start
                     if (theme != null && destination != null) {
                         val navController = rememberNavController()
-                        AppNavigation(services, navController, destination)
-                        sharedUri?.let { uri ->
-                            OpenFileDialog(uri) { route -> navController.navigate(route) }
+                        AppNavigation(services, navController, destination) { open ->
+                            sharedUri?.let { uri -> OpenFileSheet(uri, open) }
                         }
                     }
                 }
@@ -105,71 +99,41 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun OpenFileDialog(uri: Uri, open: (String) -> Unit) {
+    private fun OpenFileSheet(uri: Uri, open: (String) -> Unit) {
         val item by produceState<FileItem?>(null, uri) {
             value = withContext(Dispatchers.IO) {
-                services.files.details(uri)
-                    ?: FileItem(uri, FileNames.clean(uri.lastPathSegment), false, contentResolver.getType(uri), 0L, 0L)
+                val found = services.files.details(uri)
+                    ?: FileItem(uri, uri.lastPathSegment.orEmpty(), false, contentResolver.getType(uri), 0L, 0L)
+                // Another app may name its file anything.
+                found.copy(uri = uri, name = FileNames.clean(found.name))
             }
         }
+        val folder by produceState<String?>(null) { value = services.files.describe(services.libraryFolder()) }
         val file = item ?: return
         val hasPreview = FileTypes.hasPreview(file.name) || file.mimeType == "text/html"
 
-        AlertDialog(
-            onDismissRequest = { sharedUri = null },
-            title = { Text("Open External File", fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    Text(text = "Name: ${file.name}", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text(
-                        text = "Type: ${file.mimeType ?: "Unknown"}",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text("How would you like to handle this file?")
-                }
-            },
-            confirmButton = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            sharedUri = null
-                            open(if (hasPreview) Screen.Preview.createRoute(uri) else Screen.Editor.createRoute(uri))
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (hasPreview) "View Rendered" else "Open in Editor")
-                    }
-                    if (hasPreview) {
-                        OutlinedButton(
-                            onClick = {
-                                sharedUri = null
-                                open(Screen.Editor.createRoute(uri))
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Edit Code Source")
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            sharedUri = null
-                            saveCopy(uri, file.name)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Save Copy to Library")
-                    }
-                    TextButton(onClick = { sharedUri = null }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Cancel")
-                    }
-                }
-            }
-        )
+        fun then(action: () -> Unit) {
+            sharedUri = null
+            action()
+        }
+
+        Sheet({ sharedUri = null }) {
+            SheetHeader(file.name, false, listOfNotNull(file.size.takeIf { it > 0 }?.let(Amounts::size), "from another app").joinToString(", "))
+            GroupLine()
+            if (hasPreview) ActionRow(
+                Icons.Outlined.Visibility, "View the page",
+                { then { open(Screen.Preview.createRoute(uri)) } }, "Opens it without making a copy"
+            )
+            ActionRow(
+                Icons.Outlined.Code, "Edit code", { then { open(Screen.Editor.createRoute(uri)) } },
+                if (services.files.canWrite(uri)) "Changes go back to the same file" else "This file can only be read"
+            )
+            ActionRow(
+                Icons.Outlined.SaveAs, "Save a copy", { then { saveCopy(uri, file.name) } },
+                folder?.let { "Into $it" }
+            )
+            ButtonRow { PlainButton("Cancel", { sharedUri = null }) }
+        }
     }
 
     private fun saveCopy(uri: Uri, name: String) {

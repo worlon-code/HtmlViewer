@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -39,7 +40,7 @@ class LibraryTest : ScreenTest() {
         app.put("one.txt", "12345")
         app.freshStart(); app.openTestFolder()
         app.openMenuFor("one.txt"); app.menuItem("Details")
-        app.find(app.text("Last Modified"))
+        app.find(app.text("Changed"))
         app.find(app.containing("5 B"))
     }
 
@@ -48,8 +49,7 @@ class LibraryTest : ScreenTest() {
         val file = app.put("one.txt", "1")
         app.freshStart(); app.openTestFolder()
         app.openMenuFor("one.txt"); app.menuItem("Delete")
-        app.find(app.containing("Are you sure"))
-        app.tapText("Delete")
+        app.find(app.text("one.txt deleted"))
         assertTrue(app.gone(app.text("one.txt")))
         assertFalse(file.exists())
     }
@@ -57,15 +57,19 @@ class LibraryTest : ScreenTest() {
     /** Asking to delete one file must never lead to a question about another. */
     @Test
     fun a_menu_choice_never_carries_over_to_another_file() {
-        app.put("first.txt", "1"); app.put("second.txt", "2")
+        // Only a folder with files in it asks before it goes.
+        app.put("first/x.txt", "1"); app.put("second.txt", "2")
         app.freshStart(); app.openTestFolder()
-        app.openMenuFor("first.txt"); app.menuItem("Delete")
-        if (app.has(app.containing("Are you sure"))) app.tapText("Cancel")
+        app.openMenuFor("first"); app.menuItem("Delete")
+        app.find(app.containing("will be deleted"))
+        app.tapText("Cancel")
         app.openMenuFor("second.txt")
         assertFalse(
-            "Opening the menu of second.txt asks to delete it",
-            app.has(app.containing("permanently delete"))
+            "Opening the menu of second.txt asks to delete something",
+            app.has(app.containing("will be deleted"))
         )
+        assertTrue(File(app.testFolder, "first/x.txt").exists())
+        assertTrue(File(app.testFolder, "second.txt").exists())
     }
 
     @Test
@@ -125,7 +129,7 @@ class LibraryTest : ScreenTest() {
     fun search_ends_when_a_found_folder_is_opened() {
         app.put("inside.txt", "1")
         app.freshStart()
-        app.tapDesc("Search"); app.type("AAA_te")
+        app.openSearch(); app.type("AAA_te")
         app.device.pressBack() // closes the keyboard
         if (!app.has(app.text("AAA_test"), SHORT)) app.start()
         app.tap(By.text("AAA_test").clazz("android.widget.TextView"))
@@ -136,7 +140,7 @@ class LibraryTest : ScreenTest() {
     fun creating_a_file_that_exists_says_so() {
         val file = app.put("index.html", "my page")
         app.freshStart(); app.openTestFolder()
-        app.tapDesc("Add New"); app.tapText("New HTML File"); app.tapText("Create")
+        app.tapNew(); app.tapText("Web page"); app.tapText("Create")
         app.find(app.containing("already"))
         assertEquals("my page", file.readText())
     }
@@ -144,10 +148,10 @@ class LibraryTest : ScreenTest() {
     @Test
     fun creating_a_file_and_a_folder() {
         app.freshStart(); app.openTestFolder()
-        app.tapDesc("Add New"); app.tapText("New HTML File")
+        app.tapNew(); app.tapText("Web page")
         app.type("page.html"); app.tapText("Create")
         app.find(app.text("page.html"))
-        app.tapDesc("Add New"); app.tapText("New Folder")
+        app.tapNew(); app.tapLowest("Folder")
         app.type("things"); app.tapText("Create")
         app.find(app.text("things"))
         assertTrue(File(app.testFolder, "page.html").readText().contains("Hello, World!"))
@@ -157,7 +161,7 @@ class LibraryTest : ScreenTest() {
     @Test
     fun a_file_made_on_home_is_visible_there() {
         app.freshStart()
-        app.tapDesc("Add New"); app.tapText("New HTML File")
+        app.tapNew(); app.tapText("Web page")
         app.type("aaa_new.html"); app.tapText("Create")
         assertNotNull(app.scrollTo(app.text("aaa_new.html")))
     }
@@ -168,7 +172,7 @@ class LibraryTest : ScreenTest() {
         app.freshStart(); app.openTestFolder()
         app.tapText("style.css"); app.find(app.containing("Ln 1"))
         app.backToStart()
-        app.tapDesc("Library"); app.find(app.text("style.css"))
+        app.tab("Library"); app.find(app.text("style.css"))
         assertFalse("Shows a made-up time", app.has(app.containing("2 mins ago"), 500))
         assertFalse("Calls a CSS file HTML", app.has(app.text("HTML"), 500))
     }
@@ -180,14 +184,14 @@ class LibraryTest : ScreenTest() {
         app.tapText("gone.txt"); app.find(app.containing("Ln 1"))
         app.backToStart()
         file.delete()
-        app.tapDesc("Library")
+        app.tab("Library")
         assertFalse(app.has(app.text("gone.txt")))
     }
 
     @Test
     fun an_empty_library_explains_itself() {
         app.freshStart()
-        app.tapDesc("Library")
+        app.tab("Library")
         assertTrue(app.has(app.containing("star")))
     }
 
@@ -216,8 +220,10 @@ class LibraryTest : ScreenTest() {
     @Test
     fun the_add_button_is_only_shown_with_files() {
         app.freshStart()
+        // The rail of a tablet keeps its button on every tab.
+        assumeTrue(!app.isWide)
         app.openSettings()
-        assertFalse(app.has(app.desc("Add New"), 1_000))
+        assertFalse(app.hasNewButton())
     }
 
     /** A picture or a video opened as text is damaged as soon as it is saved. */
@@ -265,10 +271,10 @@ class LibraryTest : ScreenTest() {
     fun grid_view_and_sort_menu() {
         app.put("big.txt", "x".repeat(5_000)); app.put("small.txt", "x")
         app.freshStart(); app.openTestFolder()
-        app.tapDesc("Sort"); app.tapText("Size (Smallest)")
+        app.tapDesc("Sort"); app.tapText("Size, smallest first")
         Thread.sleep(500)
         assertTrue(app.find(app.text("small.txt")).visibleBounds.top < app.find(app.text("big.txt")).visibleBounds.top)
-        app.tapDesc("Toggle View Mode")
+        app.tapDesc("Show as a grid")
         app.find(app.text("small.txt"))
     }
 
@@ -276,7 +282,7 @@ class LibraryTest : ScreenTest() {
     fun view_and_sort_choices_survive_opening_a_file() {
         app.put("big.txt", "x".repeat(5_000)); app.put("small.txt", "x")
         app.freshStart(); app.openTestFolder()
-        app.tapDesc("Sort"); app.tapText("Size (Smallest)")
+        app.tapDesc("Sort"); app.tapText("Size, smallest first")
         app.tapText("big.txt"); app.find(app.containing("Ln 1")); app.device.pressBack()
         app.find(app.desc("Back"), WAIT)
         assertTrue(app.find(app.text("small.txt")).visibleBounds.top < app.find(app.text("big.txt")).visibleBounds.top)
@@ -286,8 +292,8 @@ class LibraryTest : ScreenTest() {
     fun starred_folder_shows_in_the_library() {
         app.freshStart()
         app.openMenuFor("AAA_test"); app.menuItem("Star")
-        app.tapDesc("Library")
-        app.find(app.text("Starred Folders"))
+        app.tab("Library")
+        app.find(app.text("Starred folders"))
         app.tapText("AAA_test")
         app.find(app.desc("Back"))
     }

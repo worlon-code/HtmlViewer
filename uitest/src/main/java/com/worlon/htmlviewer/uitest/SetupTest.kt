@@ -19,14 +19,14 @@ class SetupTest : ScreenTest() {
     @Test
     fun first_start_explains_and_offers_a_choice() {
         startWithoutPermission()
-        assertTrue("The Setup screen is not shown", app.has(app.text("Grant Full Storage Access"), 20_000))
+        assertTrue("The Setup screen is not shown", app.has(app.text("All files on this phone"), 20_000))
     }
 
     @Test
     fun the_app_can_be_used_without_full_access() {
         startWithoutPermission()
-        app.tap(app.matching("(use default sandbox folder|use the app's own folder)"), 20_000)
-        app.tapDesc("Add New"); app.tapText("New HTML File"); app.tapText("Create")
+        app.tap(app.matching("the app's own folder"), 20_000)
+        app.tapNew(); app.tapText("Web page"); app.tapText("Create")
         app.tapText("index.html")
         app.find(app.containing("Hello, World!"), 20_000)
     }
@@ -36,7 +36,7 @@ class SetupTest : ScreenTest() {
     fun saying_no_does_not_trap_the_person() {
         assumeTrue(Build.VERSION.SDK_INT >= 30)
         startWithoutPermission()
-        if (app.has(app.text("Grant Full Storage Access"), 15_000)) app.tapText("Grant Full Storage Access")
+        if (app.has(app.text("All files on this phone"), 15_000)) app.tapText("All files on this phone")
         assertTrue(app.waitForOtherApp(20_000))
         Thread.sleep(2_000)
         app.device.pressBack()
@@ -54,6 +54,6 @@ class SetupTest : ScreenTest() {
         if (Build.VERSION.SDK_INT >= 30) app.shell("appops set $APP MANAGE_EXTERNAL_STORAGE deny")
         else app.shell("pm revoke $APP android.permission.READ_EXTERNAL_STORAGE")
         startWithoutPermission()
-        assertTrue(app.has(app.text("Grant Full Storage Access"), 20_000))
+        assertTrue(app.has(app.text("All files on this phone"), 20_000))
     }
 }

@@ -18,8 +18,8 @@ class SettingsTest : ScreenTest() {
     @Test
     fun shows_the_real_version() {
         app.freshStart(); app.openSettings()
-        app.scrollTo(app.containing("Current Version"))
-        assertTrue("Wrong version", app.has(app.containing("Current Version: ${version()}")))
+        app.scrollTo(app.text("Version ${version()}"))
+        assertTrue("Wrong version", app.has(app.text("Version ${version()}")))
     }
 
     /** The check has to ask GitHub, so without a network it must say that it could not. */
@@ -29,7 +29,7 @@ class SettingsTest : ScreenTest() {
         app.shell("svc wifi disable"); app.shell("svc data disable")
         try {
             Thread.sleep(4_000)
-            app.scrollTo(app.text("Check for Updates")).click()
+            app.scrollTo(app.text("Check")).click()
             assertTrue("It claims an answer with no network", app.has(app.matching(".*couldn't check.*"), 40_000))
         } finally {
             app.shell("svc wifi enable"); app.shell("svc data enable"); Thread.sleep(5_000)
@@ -39,17 +39,18 @@ class SettingsTest : ScreenTest() {
     @Test
     fun update_check_never_offers_an_older_version() {
         app.freshStart(); app.openSettings()
-        app.scrollTo(app.text("Check for Updates")).click()
-        app.find(app.matching(".*(up to date|Update available|couldn't check).*"), 40_000)
+        app.scrollTo(app.text("Check")).click()
+        app.find(app.matching(".*(up to date|is out|couldn't check).*"), 40_000)
         assertFalse("Offers 0.0.2 to a newer app", app.has(app.containing("0.0.2"), 500))
     }
 
     @Test
     fun choosing_a_default_screen_stays_in_settings() {
         app.freshStart(); app.openSettings()
-        app.tapText("Default Screen"); app.tap(app.containing("Library (Starred"))
+        app.scrollTo(app.text("Start on")).click()
+        app.tapNotTab("Library")
         Thread.sleep(1_500)
-        assertTrue("Settings closed by itself", app.has(app.text("Appearance")))
+        assertTrue("Settings closed by itself", app.has(app.text("Look")))
         app.shell("am force-stop $APP"); app.start()
         assertTrue("Default screen was not used", app.has(app.matching(".*star.*"), WAIT))
     }
@@ -62,7 +63,7 @@ class SettingsTest : ScreenTest() {
         val left = b.left + 25; val width = b.width() - 50
         for (i in 0..14) {
             app.device.click(left + width * i / 14, b.centerY()); Thread.sleep(350)
-            Regex("\\((\\d+) sp\\)").find(app.find(app.containing("Editor Font Size")).text)
+            Regex("^(\\d+) sp$").find(app.find(app.matching("\\d+ sp")).text)
                 ?.let { seen += it.groupValues[1].toInt() }
         }
         assertEquals((10..24).toList(), seen.toList())
@@ -80,18 +81,18 @@ class SettingsTest : ScreenTest() {
         val back = app.device.findObject(app.desc("Back"))
         if (back != null) {
             back.click(); Thread.sleep(1_000)
-            assertFalse("The back arrow does nothing", app.has(app.text("Appearance"), 500))
+            assertFalse("The back arrow does nothing", app.has(app.text("Look"), 500))
         }
     }
 
     @Test
     fun themes() {
         app.freshStart(); app.openSettings()
-        for (name in listOf("Dark Mode", "AMOLED Dark Mode", "Light Mode")) {
-            app.tapText("Theme"); app.tapText(name); Thread.sleep(800)
+        for (name in listOf("Dark", "Black", "Light")) {
+            app.tapText(name); Thread.sleep(800)
             val b = app.brightness(app.picture(), app.middleOfScreen())
             app.shot("settings-$name")
-            if (name == "Light Mode") assertTrue("$name $b", b > 150) else assertTrue("$name $b", b < 110)
+            if (name == "Light") assertTrue("$name $b", b > 150) else assertTrue("$name $b", b < 110)
         }
     }
 
@@ -100,14 +101,14 @@ class SettingsTest : ScreenTest() {
     fun a_folder_chosen_in_the_picker_is_used_at_once_and_works() {
         app.put("inner/in_picked.html", "<p>picked folder page</p>")
         app.freshStart(); app.openSettings()
-        app.tapText("Change Default Folder")
+        app.tapText("Default folder")
         assertTrue(app.waitForOtherApp())
         pickTestFolder()
-        app.find(app.text("Appearance"))
-        app.tapDesc("Home")
+        app.find(app.text("Look"))
+        app.tab("Files")
         assertTrue("Home still shows the old folder", app.has(app.text("inner"), WAIT))
         app.shot("picked-home")
-        app.tapDesc("Add New"); app.tapText("New Custom File"); app.type("made.srt"); app.tapText("Create")
+        app.tapNew(); app.tapText("Other file"); app.type("made.srt"); app.tapText("Create")
         Thread.sleep(2_000)
         assertTrue("A new file was not made", File(app.testFolder, "made.srt").exists())
         app.tapText("inner"); app.tapText("in_picked.html")

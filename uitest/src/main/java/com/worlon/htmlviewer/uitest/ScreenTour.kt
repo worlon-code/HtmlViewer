@@ -22,7 +22,7 @@ class ScreenTour : ScreenTest() {
     private fun tour(prefix: String) {
         app.shot("$prefix-01-home")
         app.openTestFolder(); app.shot("$prefix-02-folder")
-        app.tapDesc("Toggle View Mode"); Thread.sleep(500); app.shot("$prefix-03-grid"); app.tapDesc("Toggle View Mode")
+        app.tapDesc("Show as a grid"); Thread.sleep(500); app.shot("$prefix-03-grid"); app.tapDesc("Show as a list")
         app.openMenuFor("app.js"); app.shot("$prefix-04-file-menu"); app.closeMenu("Rename")
         app.tapText("index.html"); app.find(app.containing("Sample page")); app.shot("$prefix-05-preview-html")
         app.tapDesc("Menu"); app.shot("$prefix-06-preview-menu"); app.closeMenu("Rename")
@@ -34,9 +34,9 @@ class ScreenTour : ScreenTest() {
             app.shot("$prefix-09-${name.replace('.', '-')}")
             app.shell("am force-stop $APP"); app.start(); app.find(app.text("AAA_test"), 20_000)
         }
-        app.tapDesc("Library"); app.find(app.text("Recent files")); app.shot("$prefix-10-library")
+        app.tab("Library"); app.find(app.text("Recent files")); app.shot("$prefix-10-library")
         app.openSettings(); app.shot("$prefix-11-settings")
-        app.scrollTo(app.containing("Current Version")); app.shot("$prefix-12-settings-end")
+        app.scrollTo(app.containing("Version ")); app.shot("$prefix-12-settings-end")
         assertFalse(app.crashed())
     }
 

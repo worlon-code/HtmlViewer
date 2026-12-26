@@ -421,7 +421,7 @@ class FileRepository(context: Context) {
         val target = folder.asFile()
         val inside = if (file != null && target != null) {
             target.canonicalFile.startsWith(file.canonicalFile)
-        } else if (file == null && target == null) {
+        } else if (file == null && target == null && uri.authority == folder.authority && DocumentsContract.isDocumentUri(context, uri)) {
             idsTo(folder.asDocument())?.contains(DocumentsContract.getDocumentId(uri)) == true
         } else {
             false

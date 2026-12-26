@@ -19,25 +19,13 @@ HTML files must open in rendered preview mode by default. Other supported text/c
 
 ## Design Source
 
-Use the Stitch-generated design files from:
+Use the approved `HtmlViewer-design` picture boards (13 boards, 36 screens). Its `screens.mjs` and `style.css` hold the exact texts, sizes and colours. The same screens are at:
 
 ```text
-C:\Users\omsai\Downloads\stitch_html_view_edit_pro\stitch_html_view_edit_pro
+https://claude.ai/artifact/Xc9xVhc1BYZ91fPGU4sfho
 ```
 
-Important design folders currently include:
-
-- `library_light`
-- `preview_light`
-- `editor_dark`
-- `editor_tablet_light`
-- `file_details_light`
-- `open_with_light`
-- `settings_light`
-- `setup_light`
-- `library_tablet_light`
-- `library_tablet_collapsible_light`
-- `professional_utility`
+The design files are not kept in the repository. Ask the owner for the unzipped folder's path if you cannot find it, and do not commit them unless the owner says so.
 
 Follow these designs as the visual reference, but implement them as a real Android app using native Android patterns.
 
