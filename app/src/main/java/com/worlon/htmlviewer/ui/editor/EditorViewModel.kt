@@ -16,6 +16,8 @@ import com.worlon.htmlviewer.data.TextCodec
 import com.worlon.htmlviewer.data.TextFormat
 import com.worlon.htmlviewer.text.Find
 import com.worlon.htmlviewer.text.FindOptions
+import com.worlon.htmlviewer.text.Json
+import com.worlon.htmlviewer.text.JsonError
 import com.worlon.htmlviewer.text.Parts
 import com.worlon.htmlviewer.text.Syntax
 import com.worlon.htmlviewer.text.TextEdit
@@ -422,6 +424,27 @@ class EditorViewModel(
     }
 
     // endregion
+
+    /** Puts a JSON text one value to a line, as one step for Undo. */
+    fun format(): TextEdit? {
+        if (state.value.isLarge) {
+            services.tell("This file is too large to format here.")
+            return null
+        }
+        val old = buffer.toString()
+        val new = try {
+            Json.format(old)
+        } catch (e: JsonError) {
+            services.tell("Not valid JSON. Line ${e.line}, column ${e.column}: ${e.message}")
+            return null
+        }
+        val edit = TextEdit.between(old, new)
+        if (edit == null) {
+            services.tell("It is formatted already.")
+            return null
+        }
+        return replace(edit)
+    }
 
     // region Character set
 

@@ -18,7 +18,7 @@ object Syntax {
         ).split(' ').toSet()
 
     fun supports(fileName: String): Boolean = FileNames.extension(fileName) in
-        setOf("html", "htm", "xhtml", "xml", "js", "mjs", "json", "css", "md", "markdown")
+        setOf("html", "htm", "xhtml", "xml", "js", "mjs", "json", "css", "md", "markdown", "dbml")
 
     fun tokens(text: String, fileName: String): List<Token> {
         if (text.length > MAX_LENGTH) return emptyList()
@@ -26,7 +26,7 @@ object Syntax {
         when (FileNames.extension(fileName)) {
             "html", "htm", "xhtml" -> markup(text, out, scripts = true)
             "xml" -> markup(text, out, scripts = false)
-            "js", "mjs", "json" -> script(text, 0, text.length, out)
+            "js", "mjs", "json", "dbml" -> script(text, 0, text.length, out)
             "css" -> style(text, 0, text.length, out)
             "md", "markdown" -> markdown(text, out)
         }

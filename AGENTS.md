@@ -14,8 +14,9 @@ The app should open, manage, edit, and preview local files, including:
 - `.srt`, `.vtt`
 - `.csv`
 - `.txt`, `.json`, `.xml`, `.md`
+- `.dbml`
 
-HTML files must open in rendered preview mode by default. Other supported text/code files should open in editor mode by default, unless a preview mode exists, such as CSV table preview or Markdown preview.
+HTML files must open in rendered preview mode by default. Other supported text/code files should open in editor mode by default, unless a preview mode exists, such as CSV table preview, Markdown preview, the JSON tree or the DBML diagram.
 
 ## Design Source
 

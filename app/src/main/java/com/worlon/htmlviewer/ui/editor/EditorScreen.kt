@@ -201,6 +201,7 @@ fun EditorScreen(
                                 Icons.AutoMirrored.Outlined.Redo, "Redo", { change(viewModel.redo()) },
                                 enabled = isReady && state.canRedo, tint = colors.ink
                             )
+                            if (beside != null && FileTypes.isJson(state.name)) PlainButton("Format", { change(viewModel.format()) }, enabled = isReady)
                             FilledButton("Save", { viewModel.save() }, enabled = isReady && state.isUnsaved)
                             if (beside != null) BarButton(Icons.Outlined.MoreVert, "Menu", { panel = Panel.MENU }, enabled = isReady)
                         }
@@ -240,6 +241,7 @@ fun EditorScreen(
                     if (beside == null && query == null) FootBar {
                         if (hasPreview) Segments(listOf("Preview", "Code"), 1, { viewModel.requestLeave(Leave.PREVIEW) })
                         Spacer(Modifier.weight(1f))
+                        if (FileTypes.isJson(state.name)) PlainButton("Format", { change(viewModel.format()) })
                         BarButton(Icons.Outlined.MoreVert, "Menu", { panel = Panel.MENU })
                     }
                 }

@@ -10,6 +10,7 @@ import com.worlon.htmlviewer.data.FileProblem
 import com.worlon.htmlviewer.data.FileTypes
 import com.worlon.htmlviewer.data.TextCodec
 import com.worlon.htmlviewer.text.Csv
+import com.worlon.htmlviewer.text.DataViews
 import com.worlon.htmlviewer.text.PageLook
 import com.worlon.htmlviewer.text.PreviewHtml
 import kotlinx.coroutines.Dispatchers
@@ -131,6 +132,8 @@ class PreviewViewModel(
                 val page = when {
                     FileTypes.isMarkdown(name) -> made(name) { PreviewHtml.markdown(it, colors) }
                     FileTypes.isSubtitle(name) -> made(name) { PreviewHtml.subtitles(it, colors) }
+                    FileTypes.isJson(name) -> made(name) { DataViews.json(it, colors) }
+                    FileTypes.isDbml(name) -> made(name) { DataViews.dbml(it, colors) }
                     FileTypes.isCsv(name) -> made(name) {
                         val used = separator ?: Csv.separatorOf(it)
                         cut = used
