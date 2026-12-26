@@ -20,6 +20,7 @@ import java.io.File
 import java.util.regex.Pattern
 
 const val APP = "com.worlon.htmlviewer"
+const val APP_NAME = "HTML Viewer & Editor"
 /** Long, because an emulator that has just started can take more than ten seconds to show a change. */
 const val WAIT = 30_000L
 const val SHORT = 2_500L
@@ -47,7 +48,18 @@ class AppRobot {
         assumeTrue("This phone can't switch to dark mode from a test", shell("cmd uimode night").contains("yes"))
     }
 
+    /** On a slow emulator Android's own home screen can hang, and the box about it covers every app. */
+    private fun closeBoxAboutAnotherApp() {
+        repeat(5) {
+            val box = waitFor(0) { device.findObject(containing("isn't responding")) } ?: return
+            if (box.text.startsWith(APP_NAME)) return
+            waitFor(0) { device.findObject(text("Wait")) }?.click()
+            SystemClock.sleep(1_000)
+        }
+    }
+
     fun reset() {
+        closeBoxAboutAnotherApp()
         shell("cmd uimode night no")
         shell("am force-stop $APP")
         shell("pm clear $APP")
@@ -68,6 +80,7 @@ class AppRobot {
 
     fun start() {
         shell("am start -W -n $APP/.MainActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
+        closeBoxAboutAnotherApp()
         assertTrue("The app did not come to the front", has(By.pkg(APP), 30_000))
     }
 
@@ -252,7 +265,7 @@ class AppRobot {
         return false
     }
 
-    fun crashed(): Boolean = has(containing("keeps stopping"), 500) || has(containing("isn't responding"), 200)
+    fun crashed(): Boolean = has(matching(Pattern.quote(APP_NAME) + ".*(stopping|stopped|responding).*"), 700)
 
     // Pictures
 
