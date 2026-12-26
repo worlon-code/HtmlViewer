@@ -196,7 +196,7 @@ class AppRobot {
     fun shot(name: String): File {
         device.waitForIdle(1_000)
         val dir = File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        return File(dir, "$name.png").also { device.takeScreenshot(it) }
+        return File(dir, "$name.png").also { device.takeScreenshot(it, 0.4f, 70) }
     }
 
     fun picture(): Bitmap {
