@@ -61,6 +61,9 @@ class AppRobot {
         shell("cmd uimode night no")
         shell("am force-stop $APP")
         shell("pm clear $APP")
+        // Clearing also takes the file permission back, and Android ends the app for that a moment
+        // later. An app started before then is the one that gets ended, and never shows.
+        SystemClock.sleep(2_000)
         testFolder.deleteRecursively()
         storage.listFiles()?.filter { it.name.startsWith("aaa_") }?.forEach { it.deleteRecursively() }
         assertTrue("Test folder could not be made", testFolder.mkdirs())
@@ -70,6 +73,7 @@ class AppRobot {
     fun grantStorage() {
         if (Build.VERSION.SDK_INT >= 30) {
             shell("appops set $APP MANAGE_EXTERNAL_STORAGE allow")
+            SystemClock.sleep(1_000)
         } else {
             shell("pm grant $APP android.permission.READ_EXTERNAL_STORAGE")
             shell("pm grant $APP android.permission.WRITE_EXTERNAL_STORAGE")
