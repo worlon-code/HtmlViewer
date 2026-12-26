@@ -169,8 +169,12 @@ class PreviewTest : ScreenTest() {
         app.put("long.html", "<meta name=viewport content='width=device-width'>" + (1..120).joinToString("") { "<p>paragraph $it</p>" } + "<p>the very end</p>")
         open("long.html", "paragraph 1")
         val w = app.device.displayWidth; val h = app.device.displayHeight
-        repeat(14) { app.device.swipe(w / 2, h * 7 / 10, w / 2, h * 3 / 10, 12) }
-        assertTrue(app.has(app.containing("the very end"), WAIT))
+        // A slow emulator moves the page less with each swipe, so this goes on until the end shows.
+        var swipes = 0
+        while (!app.has(app.containing("the very end"), 0) && swipes++ < 60) {
+            app.device.swipe(w / 2, h * 7 / 10, w / 2, h * 3 / 10, 12)
+        }
+        assertTrue("The end of the page can't be reached", app.has(app.containing("the very end"), WAIT))
         app.device.swipe(w / 2, h * 3 / 10, w / 2, h * 6 / 10, 250) // slowly
         assertTrue("The bars did not come back", app.has(app.text("Code"), WAIT))
     }

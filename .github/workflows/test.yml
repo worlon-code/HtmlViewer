@@ -50,16 +50,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: limit editor
+          - name: repeat settings
             api: 34
             profile: pixel_6
-            part: peditor
-            classes: "EditorTest"
-          - name: limit library
+            part: psettings
+            classes: "ScreenTour SettingsTest"
+          - name: repeat settings again
+            api: 34
+            profile: pixel_6
+            part: psettingsagain
+            classes: "ScreenTour SettingsTest"
+          - name: repeat library
             api: 34
             profile: pixel_6
             part: plibrary
             classes: "LibraryTest"
+          - name: repeat editor
+            api: 34
+            profile: pixel_6
+            part: peditor
+            classes: "EditorTest"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
