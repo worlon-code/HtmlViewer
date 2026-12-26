@@ -42,9 +42,18 @@ if [ $# -gt 0 ]; then
   list=$(printf ",$pkg.%s" "$@")
   filter=(-e class "${list:1}")
 fi
-# A test that hangs is stopped after four minutes and says where it was.
-adb shell am instrument -w -r -e timeout_msec 240000 "${filter[@]}" \
-  $pkg/androidx.test.runner.AndroidJUnitRunner | stdbuf -oL tr -d '\r' | tee "$out/instrument.txt" | grep --line-buffered -E 'STATUS: test=|STATUS_CODE: (0|-)' || true
+bad=0
+for i in 1 2 3 4 5; do
+  adb logcat -c || true
+  adb shell am instrument -w -r -e timeout_msec 240000 "${filter[@]}" \
+    $pkg/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' > "$out/instrument.txt"
+  if grep -q "^OK (" "$out/instrument.txt"; then echo "ROUND $i pass"; continue; fi
+  bad=1; echo "ROUND $i FAIL"; tail -n 40 "$out/instrument.txt" | cut -c1-1200
+  adb shell ls -la "/sdcard/Android/data/$pkg/files/shots" || true
+  adb shell cat /proc/meminfo | head -3
+  adb logcat -d -v time > "$out/logcat-all.txt"
+  grep -nE "AndroidRuntime|ActivityManager|ActivityTaskManager|lowmemorykiller|lmkd|F/DEBUG|libc    |Zygote|WindowManager|CoreBackPreview|htmlviewer|nexuslauncher" "$out/logcat-all.txt" | cut -c1-330 | sed 's/^/LC /' | tail -n 1200
+done
 
 adb logcat -d -v time '*:E' | tail -n 4000 > "$out/logcat-errors.txt"
 adb logcat -d -v time > "$out/logcat-all.txt"
@@ -59,4 +68,4 @@ python3 -I .github/scripts/ui-results.py "$out/instrument.txt" "$out/results.md"
 status=$?
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$out/results.md" >> "$GITHUB_STEP_SUMMARY"
 cat "$out/results.md"
-exit $status
+exit $bad

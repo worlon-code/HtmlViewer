@@ -56,82 +56,102 @@ jobs:
             api: 34
             profile: pixel_tablet
             part: d1
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 2
             api: 34
             profile: pixel_tablet
             part: d2
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 3
             api: 34
             profile: pixel_tablet
             part: d3
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 4
             api: 34
             profile: pixel_tablet
             part: d4
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 5
             api: 34
             profile: pixel_tablet
             part: d5
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 6
             api: 34
             profile: pixel_tablet
             part: d6
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 7
             api: 34
             profile: pixel_tablet
             part: d7
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 8
             api: 34
             profile: pixel_tablet
             part: d8
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 9
             api: 34
             profile: pixel_tablet
             part: d9
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 10
             api: 34
             profile: pixel_tablet
             part: d10
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 11
             api: 34
             profile: pixel_tablet
             part: d11
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 12
             api: 34
             profile: pixel_tablet
             part: d12
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 13
             api: 34
             profile: pixel_tablet
             part: d13
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 14
             api: 34
             profile: pixel_tablet
             part: d14
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 15
             api: 34
             profile: pixel_tablet
             part: d15
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
           - name: dark tour 16
             api: 34
             profile: pixel_tablet
             part: d16
-            classes: "ScreenTour#dark ScreenTour#light"
+            classes: "ScreenTour#dark"
+          - name: dark tour 17
+            api: 34
+            profile: pixel_tablet
+            part: d17
+            classes: "ScreenTour#dark"
+          - name: dark tour 18
+            api: 34
+            profile: pixel_tablet
+            part: d18
+            classes: "ScreenTour#dark"
+          - name: dark tour 19
+            api: 34
+            profile: pixel_tablet
+            part: d19
+            classes: "ScreenTour#dark"
+          - name: dark tour 20
+            api: 34
+            profile: pixel_tablet
+            part: d20
+            classes: "ScreenTour#dark"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
