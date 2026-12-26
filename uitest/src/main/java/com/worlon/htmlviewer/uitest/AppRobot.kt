@@ -102,7 +102,8 @@ class AppRobot {
         By.text(Pattern.compile(".*" + Pattern.quote(value) + ".*", Pattern.DOTALL or Pattern.CASE_INSENSITIVE))
     fun matching(regex: String): BySelector =
         By.text(Pattern.compile(regex, Pattern.DOTALL or Pattern.CASE_INSENSITIVE))
-    fun desc(value: String): BySelector = By.desc(value)
+    /** Only in the app itself, because the phone's own keys are called Back and Home as well. */
+    fun desc(value: String): BySelector = By.desc(value).pkg(APP)
 
     fun find(selector: BySelector, timeout: Long = WAIT): UiObject2 =
         retryStale { device.wait(Until.findObject(selector), timeout) }
