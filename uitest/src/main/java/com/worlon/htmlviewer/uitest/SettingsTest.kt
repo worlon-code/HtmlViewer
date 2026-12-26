@@ -130,6 +130,6 @@ class SettingsTest : ScreenTest() {
         app.shot("picker")
         app.tap(app.matching("(use this folder|select|allow access to .*)"))
         if (app.has(app.matching("allow"), 4_000)) app.tap(app.matching("allow"))
-        app.device.wait(androidx.test.uiautomator.Until.hasObject(By.pkg(APP)), WAIT)
+        app.has(By.pkg(APP), WAIT)
     }
 }

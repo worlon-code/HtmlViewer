@@ -54,17 +54,37 @@ jobs:
             api: 34
             profile: pixel_6
             part: pa
-            classes: "EditorTest#edit_and_save LibraryTest#rename_from_the_file_menu LibraryTest#details_from_the_file_menu"
+            classes: "EditorTest#edit_and_save LibraryTest#rename_from_the_file_menu LibraryTest#details_from_the_file_menu SettingsTest"
           - name: phone b
             api: 34
             profile: pixel_6
             part: pb
-            classes: "LibraryTest#rename_from_the_file_menu LibraryTest#a_deleted_file_leaves_the_recent_list PreviewTest"
+            classes: "LibraryTest"
           - name: phone c
             api: 34
             profile: pixel_6
             part: pc
-            classes: "ScreenTour#light LibraryTest#back_from_a_file_returns_to_its_folder"
+            classes: "EditorTest"
+          - name: phone d
+            api: 34
+            profile: pixel_6
+            part: pd
+            classes: "SetupTest ScreenTour"
+          - name: phone e
+            api: 29
+            profile: pixel_3a
+            part: pe
+            classes: "ScreenTour LibraryTest"
+          - name: phone f
+            api: 29
+            profile: pixel_3a
+            part: pf
+            classes: "EditorTest SettingsTest SetupTest"
+          - name: phone g
+            api: 34
+            profile: pixel_tablet
+            part: pg
+            classes: "ScreenTour SettingsTest"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
