@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -22,6 +23,13 @@ class SettingsRepository(context: Context) {
         private val KEY_RECENT_FILES = stringPreferencesKey("recent_files")
         private val KEY_STARRED_FOLDERS = stringPreferencesKey("starred_folders")
         private val KEY_DEFAULT_SCREEN = stringPreferencesKey("default_screen")
+        private val KEY_SORT = stringPreferencesKey("sort")
+        private val KEY_GRID = booleanPreferencesKey("grid")
+        private val KEY_BIN = stringPreferencesKey("bin")
+        private val KEY_CHARSETS = stringPreferencesKey("charsets")
+
+        /** For how many files the app remembers a character set that the person picked. */
+        private const val MAX_CHARSETS = 100
     }
 
     val selectedFolderUriFlow: Flow<String?> = context.dataStore.data.map { preferences ->
@@ -55,6 +63,39 @@ class SettingsRepository(context: Context) {
     val starredFoldersFlow: Flow<String> = context.dataStore.data.map { preferences ->
         preferences[KEY_STARRED_FOLDERS] ?: "[]"
     }
+
+    /** The name of a sort order, or null while the person has not picked one. */
+    val sortFlow: Flow<String?> = context.dataStore.data.map { it[KEY_SORT] }
+
+    val gridFlow: Flow<Boolean> = context.dataStore.data.map { it[KEY_GRID] ?: false }
+
+    suspend fun saveSort(sort: String) {
+        context.dataStore.edit { it[KEY_SORT] = sort }
+    }
+
+    suspend fun saveGrid(grid: Boolean) {
+        context.dataStore.edit { it[KEY_GRID] = grid }
+    }
+
+    /** What the bin still has to delete, one address per line. */
+    val binFlow: Flow<List<String>> = context.dataStore.data.map { lines(it[KEY_BIN]) }
+
+    suspend fun updateBin(change: (List<String>) -> List<String>) {
+        context.dataStore.edit { it[KEY_BIN] = change(lines(it[KEY_BIN])).joinToString("\n") }
+    }
+
+    /** The character set that the person picked for a file, by its name. */
+    suspend fun charsetOf(uri: String): String? =
+        lines(context.dataStore.data.first()[KEY_CHARSETS]).firstOrNull { it.substringAfter(' ') == uri }?.substringBefore(' ')
+
+    suspend fun saveCharset(uri: String, charset: String?) {
+        context.dataStore.edit { preferences ->
+            val others = lines(preferences[KEY_CHARSETS]).filterNot { it.substringAfter(' ') == uri }
+            preferences[KEY_CHARSETS] = (listOfNotNull(charset?.let { "$it $uri" }) + others).take(MAX_CHARSETS).joinToString("\n")
+        }
+    }
+
+    private fun lines(text: String?): List<String> = text.orEmpty().split('\n').filter { it.isNotEmpty() }
 
     suspend fun saveSelectedFolderUri(uri: String?) {
         context.dataStore.edit { preferences ->

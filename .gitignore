@@ -24,3 +24,6 @@ HtmlViewer.code-workspace
 /key.properties
 *.jks
 *.keystore
+
+# Build output of the UI test module
+/uitest/build

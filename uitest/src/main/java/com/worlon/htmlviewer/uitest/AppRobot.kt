@@ -215,7 +215,7 @@ class AppRobot {
         SystemClock.sleep(700)
         if (has(desc("Back"), 0)) device.pressBack()
         assertTrue("Back did not lead to the first screen", gone(desc("Back")))
-        find(desc("Settings"))
+        find(text("Settings"))
     }
 
     fun field(): UiObject2 = find(By.clazz("android.widget.EditText"))
@@ -252,8 +252,59 @@ class AppRobot {
     }
 
     fun openSettings() {
-        tapDesc("Settings")
-        find(text("Appearance"))
+        tab("Settings")
+        find(text("Look"))
+    }
+
+    // The new screens
+
+    private val widthDp get() = context.resources.configuration.screenWidthDp
+    /** Whether the list stands beside the open file. */
+    val isWide get() = widthDp >= 670 && context.resources.configuration.screenHeightDp >= 480
+    private val hasRail get() = isWide && widthDp >= 1000
+
+    /** The tab's own name, which can be on screen a second time as a title. */
+    private fun tabAmong(found: List<UiObject2>): UiObject2? =
+        if (hasRail) found.minByOrNull { it.visibleBounds.left } else found.maxByOrNull { it.visibleBounds.top }
+
+    fun tab(name: String) {
+        retryStale {
+            find(text(name))
+            tabAmong(device.findObjects(text(name)))!!.click()
+        }
+        device.waitForIdle(1_000)
+    }
+
+    /** A choice in a sheet that has the same name as a tab behind it. */
+    fun tapNotTab(name: String) {
+        retryStale {
+            findAtRest(text(name), WAIT)
+            val all = device.findObjects(text(name))
+            val tab = tabAmong(all)?.visibleBounds
+            (all.firstOrNull { it.visibleBounds != tab } ?: all.first()).click()
+        }
+        device.waitForIdle(1_000)
+    }
+
+    /** The one lowest on the screen, such as a button of a box that has a namesake in the bar above it. */
+    fun tapLowest(value: String) {
+        retryStale {
+            findAtRest(text(value), WAIT)
+            device.findObjects(text(value)).maxByOrNull { it.visibleBounds.top }!!.click()
+        }
+        device.waitForIdle(1_000)
+    }
+
+    /** The button for a new file or folder. It has words on a phone, and only a sign in the rail. */
+    fun tapNew() {
+        if (has(desc("New"), SHORT)) tapDesc("New") else tapText("New")
+    }
+
+    fun hasNewButton(timeout: Long = 1_000): Boolean = has(desc("New"), timeout) || has(text("New"), 0)
+
+    /** The first screen has a search field to tap, and the others a button. */
+    fun openSearch() {
+        if (has(desc("Search"), SHORT)) tapDesc("Search") else tapText("Search files")
     }
 
     fun inFront(): String = device.currentPackageName ?: ""

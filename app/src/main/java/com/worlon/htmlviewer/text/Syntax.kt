@@ -195,23 +195,8 @@ object Syntax {
 object SyntaxColors {
     fun of(type: TokenType, dark: Boolean): Int = when (type) {
         TokenType.KEYWORD -> if (dark) 0xFF80D4D6 else 0xFF00696B
-        TokenType.NAME -> if (dark) 0xFFA9C7FF else 0xFF3A5A8C
-        TokenType.STRING -> if (dark) 0xFFF2B0D3 else 0xFF9C2F6F
-        TokenType.COMMENT -> if (dark) 0xFF9DAAAA else 0xFF5C6868
-        TokenType.NUMBER -> if (dark) 0xFFF3C27A else 0xFF8A4B00
+        TokenType.NAME, TokenType.NUMBER -> if (dark) 0xFFF0B37A else 0xFF8A4B00
+        TokenType.STRING -> if (dark) 0xFF8FD6A3 else 0xFF1B6E3C
+        TokenType.COMMENT -> if (dark) 0xFF8A9D9C else 0xFF5F6E6E
     }.toInt()
-}
-
-object Find {
-    /** Where [query] starts in [text], without overlaps and without looking at capitals. */
-    fun matches(text: String, query: String): List<Int> {
-        if (query.isEmpty()) return emptyList()
-        val found = ArrayList<Int>()
-        var i = text.indexOf(query, ignoreCase = true)
-        while (i >= 0) {
-            found += i
-            i = text.indexOf(query, i + query.length, ignoreCase = true)
-        }
-        return found
-    }
 }

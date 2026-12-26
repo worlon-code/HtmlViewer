@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.worlon.htmlviewer.Services
 import com.worlon.htmlviewer.data.Release
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -32,6 +34,9 @@ class SettingsViewModel(services: Services) : ViewModel() {
     private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
+    private var downloading: Job? = null
+    private var found: Release? = null
+
     fun save(change: suspend () -> Unit) {
         viewModelScope.launch { change() }
     }
@@ -43,13 +48,23 @@ class SettingsViewModel(services: Services) : ViewModel() {
         _updateState.value = if (release == null) UpdateState.UpToDate else UpdateState.Available(release)
     }
 
-    fun download(release: Release) = run("Couldn't download the update. Please try again.") {
-        _updateState.value = UpdateState.Downloading(0f)
-        val apk = updates.download(release) { _updateState.value = UpdateState.Downloading(it) }
-        _updateState.value = UpdateState.Ready(release, apk)
+    fun download(release: Release) {
+        downloading = run("Couldn't download the update. Please try again.") {
+            _updateState.value = UpdateState.Downloading(0f)
+            val apk = updates.download(release) { progress ->
+                _updateState.update { if (it is UpdateState.Downloading) UpdateState.Downloading(progress) else it }
+            }
+            _updateState.value = UpdateState.Ready(release, apk)
+        }
+        found = release
     }
 
-    private fun run(failure: String, action: suspend () -> Unit) {
+    fun stopDownload() {
+        downloading?.cancel()
+        _updateState.value = found?.let { UpdateState.Available(it) } ?: UpdateState.Idle
+    }
+
+    private fun run(failure: String, action: suspend () -> Unit): Job =
         viewModelScope.launch {
             try {
                 action()
@@ -59,5 +74,4 @@ class SettingsViewModel(services: Services) : ViewModel() {
                 _updateState.value = UpdateState.Failed(failure)
             }
         }
-    }
 }

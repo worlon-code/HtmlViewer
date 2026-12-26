@@ -22,21 +22,21 @@ class ScreenTour : ScreenTest() {
     private fun tour(prefix: String) {
         app.shot("$prefix-01-home")
         app.openTestFolder(); app.shot("$prefix-02-folder")
-        app.tapDesc("Toggle View Mode"); Thread.sleep(500); app.shot("$prefix-03-grid"); app.tapDesc("Toggle View Mode")
+        app.tapDesc("Show as a grid"); Thread.sleep(500); app.shot("$prefix-03-grid"); app.tapDesc("Show as a list")
         app.openMenuFor("app.js"); app.shot("$prefix-04-file-menu"); app.closeMenu("Rename")
         app.tapText("index.html"); app.find(app.containing("Sample page")); app.shot("$prefix-05-preview-html")
         app.tapDesc("Menu"); app.shot("$prefix-06-preview-menu"); app.closeMenu("Rename")
         app.tapText("Code"); app.find(app.containing("Ln 1")); app.shot("$prefix-07-editor-html")
         app.tapDesc("Find"); Thread.sleep(800); app.shot("$prefix-08-editor-find")
         app.shell("am force-stop $APP"); app.start(); app.find(app.text("AAA_test"), 20_000)
-        for ((name, words) in listOf("notes.md" to "slanted", "table.csv" to "Pune", "app.js" to "Ln 1", "style.css" to "Ln 1", "movie.srt" to "Ln 1")) {
+        for ((name, words) in listOf("notes.md" to "slanted", "table.csv" to "Pune", "app.js" to "Ln 1", "style.css" to "Ln 1", "movie.srt" to "Hello")) {
             app.openTestFolder(); app.tapText(name); app.find(app.containing(words), 20_000); Thread.sleep(700)
             app.shot("$prefix-09-${name.replace('.', '-')}")
             app.shell("am force-stop $APP"); app.start(); app.find(app.text("AAA_test"), 20_000)
         }
-        app.tapDesc("Library"); app.find(app.text("Recent files")); app.shot("$prefix-10-library")
+        app.tab("Library"); app.find(app.text("Recent files")); app.shot("$prefix-10-library")
         app.openSettings(); app.shot("$prefix-11-settings")
-        app.scrollTo(app.containing("Current Version")); app.shot("$prefix-12-settings-end")
+        app.scrollTo(app.containing("Version ")); app.shot("$prefix-12-settings-end")
         assertFalse(app.crashed())
     }
 

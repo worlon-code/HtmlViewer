@@ -70,6 +70,7 @@
                 <!-- CSV -->
                 <data android:mimeType="text/comma-separated-values" />
                 <data android:mimeType="text/csv" />
+                <data android:mimeType="text/tab-separated-values" />
                 <data android:mimeType="application/csv" />
                 
                 <!-- Markdown -->

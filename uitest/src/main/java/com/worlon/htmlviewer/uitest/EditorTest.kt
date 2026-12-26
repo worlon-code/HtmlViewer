@@ -21,7 +21,7 @@ class EditorTest : ScreenTest() {
     }
 
     private fun save() {
-        app.tapDesc("Save")
+        app.tapText("Save")
         Thread.sleep(1_500)
     }
 
@@ -30,9 +30,9 @@ class EditorTest : ScreenTest() {
         val file = app.put("a.txt", "old")
         open("a.txt")
         app.typeInEditor("new text")
-        app.find(app.text("a.txt *"))
+        app.find(app.text("Not saved yet"))
         save()
-        app.find(app.text("a.txt"))
+        assertTrue(app.gone(app.text("Not saved yet")))
         assertEquals("new text", file.readText())
     }
 
@@ -42,7 +42,7 @@ class EditorTest : ScreenTest() {
         open("a.txt")
         app.typeInEditor("work I have not saved")
         app.tapDesc("Back")
-        assertTrue("Changes were dropped without a question", app.has(app.containing("unsaved"), WAIT))
+        assertTrue("Changes were dropped without a question", app.has(app.containing("Save your changes"), WAIT))
     }
 
     @Test
@@ -51,8 +51,8 @@ class EditorTest : ScreenTest() {
         open("a.txt")
         app.typeInEditor("work I have not saved")
         app.device.pressBack()
-        if (!app.has(app.containing("unsaved"), SHORT)) app.device.pressBack() // the first closes the keyboard
-        assertTrue("Changes were dropped without a question", app.has(app.containing("unsaved"), WAIT))
+        if (!app.has(app.containing("Save your changes"), SHORT)) app.device.pressBack() // the first closes the keyboard
+        assertTrue("Changes were dropped without a question", app.has(app.containing("Save your changes"), WAIT))
     }
 
     @Test
@@ -63,7 +63,7 @@ class EditorTest : ScreenTest() {
         app.find(app.containing("Ln 1"))
         app.typeInEditor("<p>new words</p>")
         app.tapText("Preview")
-        if (app.has(app.containing("unsaved"), SHORT)) app.tapText("Save")
+        if (app.has(app.containing("Save your changes"), SHORT)) app.tapLowest("Save")
         assertTrue("The preview shows the old page", app.has(app.containing("new words"), WAIT))
         app.tapText("Code"); app.find(app.containing("Ln 1"))
         assertTrue("The changes are gone", app.editorText().contains("new words"))
@@ -141,9 +141,9 @@ class EditorTest : ScreenTest() {
         val on = app.picture()
         app.backToStart()
         app.openSettings()
-        app.scrollTo(app.text("Word Wrap"))
-        app.device.findObject(androidx.test.uiautomator.By.checkable(true)).click()
-        app.tapDesc("Home")
+        app.scrollTo(app.text("Word wrap")).click()
+        Thread.sleep(1_000)
+        app.tab("Files")
         app.openTestFolder(); app.tapText("wide.txt"); app.find(app.containing("Ln 1"))
         val off = app.picture()
         assertTrue("Word wrap makes no difference", app.difference(on, off, app.middleOfScreen()) > 0.02)
@@ -161,7 +161,7 @@ class EditorTest : ScreenTest() {
         val b: Rect = slider.visibleBounds
         app.device.click(b.right - 30, b.centerY())
         Thread.sleep(1_000)
-        app.tapDesc("Home")
+        app.tab("Files")
         app.openTestFolder(); app.tapText("text.txt"); app.find(app.containing("Ln 1"))
         assertTrue("Font size makes no difference", app.difference(normal, app.picture(), app.middleOfScreen()) > 0.02)
     }
@@ -173,8 +173,8 @@ class EditorTest : ScreenTest() {
         app.tapText("sub"); app.tapText("a.txt"); app.find(app.containing("Ln 1"))
         app.typeInEditor("new")
         File(app.testFolder, "sub").deleteRecursively()
-        app.tapDesc("Save")
-        assertTrue("Nothing says that the save failed", app.has(app.matching(".*(not saved|couldn't save).*"), WAIT))
+        app.tapText("Save")
+        assertTrue("Nothing says that the save failed", app.has(app.matching(".*(was not saved|couldn't save).*"), WAIT))
     }
 
     @Test
@@ -183,7 +183,7 @@ class EditorTest : ScreenTest() {
         open("long.txt")
         app.tapDesc("Find")
         val box = app.device.findObjects(androidx.test.uiautomator.By.clazz("android.widget.EditText"))
-            .minByOrNull { it.visibleBounds.height() }!!
+            .minByOrNull { it.visibleBounds.top }!!
         box.text = "needle"
         Thread.sleep(500)
         assertTrue("There is no way to go to the next match", app.has(app.desc("Next match")))
@@ -241,7 +241,7 @@ class EditorTest : ScreenTest() {
         app.typeInEditor("mine")
         Thread.sleep(1_500)
         file.writeText("written by another app")
-        app.tapDesc("Save")
+        app.tapText("Save")
         assertTrue("The other change was overwritten", app.has(app.containing("changed"), WAIT))
         assertEquals("written by another app", file.readText())
     }
