@@ -105,7 +105,7 @@ class AppRobot {
     fun desc(value: String): BySelector = By.desc(value)
 
     fun find(selector: BySelector, timeout: Long = WAIT): UiObject2 =
-        device.wait(Until.findObject(selector), timeout)
+        retryStale { device.wait(Until.findObject(selector), timeout) }
             ?: throw AssertionError("Not on screen: $selector\nOn screen: ${visibleText()}")
 
     fun has(selector: BySelector, timeout: Long = SHORT): Boolean =
@@ -192,9 +192,11 @@ class AppRobot {
 
     fun scrollTo(selector: BySelector): UiObject2 {
         repeat(12) {
-            device.findObject(selector)?.let { return it }
-            val area = device.findObject(By.scrollable(true)) ?: return@repeat
-            retryStale { area.setGestureMargin(120); area.scroll(Direction.DOWN, 0.6f) }
+            retryStale { device.findObject(selector) }?.let { return it }
+            retryStale<Unit> {
+                val area = device.findObject(By.scrollable(true)) ?: return@retryStale
+                area.setGestureMargin(120); area.scroll(Direction.DOWN, 0.6f)
+            }
         }
         return find(selector, SHORT)
     }
@@ -272,12 +274,13 @@ class AppRobot {
         assertTrue("The app did not open", device.wait(Until.hasObject(By.pkg(APP)), 30_000))
     }
 
+    /** The screen can change between finding a thing and touching it. */
     private fun <T> retryStale(action: () -> T): T {
-        repeat(3) {
+        repeat(8) {
             try {
                 return action()
             } catch (e: StaleObjectException) {
-                SystemClock.sleep(300)
+                SystemClock.sleep(500)
             }
         }
         return action()

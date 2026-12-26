@@ -57,8 +57,7 @@ class SettingsTest : ScreenTest() {
     @Test
     fun every_font_size_can_be_chosen() {
         app.freshStart(); app.openSettings()
-        app.scrollTo(app.containing("Editor Font Size"))
-        val b: Rect = app.find(By.clazz("android.widget.SeekBar")).visibleBounds
+        val b: Rect = app.scrollTo(By.clazz("android.widget.SeekBar")).visibleBounds
         val seen = sortedSetOf<Int>()
         val left = b.left + 25; val width = b.width() - 50
         for (i in 0..14) {

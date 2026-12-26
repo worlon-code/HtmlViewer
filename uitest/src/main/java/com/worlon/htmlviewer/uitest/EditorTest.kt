@@ -157,8 +157,7 @@ class EditorTest : ScreenTest() {
         val normal = app.picture()
         app.backToStart()
         app.openSettings()
-        app.scrollTo(app.containing("Editor Font Size"))
-        val slider = app.find(androidx.test.uiautomator.By.clazz("android.widget.SeekBar"))
+        val slider = app.scrollTo(androidx.test.uiautomator.By.clazz("android.widget.SeekBar"))
         val b: Rect = slider.visibleBounds
         app.device.click(b.right - 30, b.centerY())
         Thread.sleep(1_000)
