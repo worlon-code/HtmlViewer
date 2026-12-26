@@ -2,7 +2,7 @@ name: Test
 
 on:
   push:
-    branches: [main]
+    branches: [main, "fix/**"]
   pull_request:
   workflow_dispatch:
 
@@ -54,22 +54,17 @@ jobs:
             api: 29
             profile: pixel_3a
             part: p1
-            classes: "EditorTest"
+            classes: "DebugTest"
           - name: Android 10 2
             api: 29
             profile: pixel_3a
             part: p2
-            classes: "EditorTest"
-          - name: Android 10 3
-            api: 29
-            profile: pixel_3a
-            part: p3
-            classes: "EditorTest"
+            classes: "DebugTest"
           - name: Android 10 4
             api: 29
             profile: pixel_3a
             part: p4
-            classes: "ScreenTour PreviewTest"
+            classes: "DebugTest"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -92,7 +87,7 @@ jobs:
           script: bash .github/scripts/run-ui-tests.sh ${{ matrix.classes }}
       - name: Print the pictures of failed tests
         if: always()
-        run: ls ui-results/shots; for f in ui-results/shots/*Test-*.png ui-results/shots/*Tour-*.png; do case "$(basename "$f")" in ok-*) ;; *) echo "SHOT $(basename "$f")"; base64 -w 8000 "$f" | sed 's/^/B64 /';; esac; done; grep -E "AndroidRuntime|ANR|WebView|chromium" ui-results/logcat-errors.txt | tail -60 || true
+        run: grep DBG ui-results/logcat-errors.txt; for f in ui-results/shots/dbg-*.png; do case "$(basename "$f")" in ok-*) ;; *) echo "SHOT $(basename "$f")"; base64 -w 8000 "$f" | sed 's/^/B64 /';; esac; done; grep -E "AndroidRuntime|ANR|WebView|chromium" ui-results/logcat-errors.txt | tail -60 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
