@@ -41,8 +41,9 @@ if [ $# -gt 0 ]; then
   list=$(printf ",$pkg.%s" "$@")
   filter=(-e class "${list:1}")
 fi
-adb shell am instrument -w -r "${filter[@]}" \
-  $pkg/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$out/instrument.txt" | grep -E 'STATUS: test=|STATUS_CODE: (0|-)' || true
+# A test that hangs is stopped after four minutes and says where it was.
+adb shell am instrument -w -r -e timeout_msec 240000 "${filter[@]}" \
+  $pkg/androidx.test.runner.AndroidJUnitRunner | stdbuf -oL tr -d '\r' | tee "$out/instrument.txt" | grep --line-buffered -E 'STATUS: test=|STATUS_CODE: (0|-)' || true
 
 adb logcat -d -v time '*:E' | tail -n 4000 > "$out/logcat-errors.txt"
 adb pull "/sdcard/Android/data/$pkg/files/shots" "$out/shots" > /dev/null || true
