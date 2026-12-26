@@ -4,9 +4,15 @@ on:
   push:
     tags:
       - "v*"
+  # The "Run workflow" button. It releases the version that main has in app/build.gradle.kts.
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+# One release at a time, so pressing the button twice can't publish twice.
+concurrency:
+  group: release
 
 jobs:
   release:
@@ -19,13 +25,28 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Check that the tag matches versionName
+      - name: Work out the version
         run: |
           version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+          if [ -z "$version" ]; then
+            echo "::error::No versionName found in app/build.gradle.kts"
+            exit 1
+          fi
+          tag="v$version"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::Releases come from main. Choose main under Use workflow from."
+              exit 1
+            fi
+            if [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+              echo "::error::$tag already exists. Raise versionName and versionCode in app/build.gradle.kts first."
+              exit 1
+            fi
+          elif [ "$tag" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match versionName $version"
             exit 1
           fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
 
       - name: Restore the keystore
         env:
@@ -49,13 +70,19 @@ jobs:
         run: |
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
           "$apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
-          cp app/build/outputs/apk/release/app-release.apk "HtmlViewer-$GITHUB_REF_NAME.apk"
+          cp app/build/outputs/apk/release/app-release.apk "HtmlViewer-$TAG.apk"
 
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "HtmlViewer-$GITHUB_REF_NAME.apk" \
-            --verify-tag \
-            --title "HTML Viewer & Editor $GITHUB_REF_NAME" \
+          # A run from the button makes the tag here, on the commit that was built.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            tag_option=(--target "$GITHUB_SHA")
+          else
+            tag_option=(--verify-tag)
+          fi
+          gh release create "$TAG" "HtmlViewer-$TAG.apk" \
+            "${tag_option[@]}" \
+            --title "HTML Viewer & Editor $TAG" \
             --generate-notes

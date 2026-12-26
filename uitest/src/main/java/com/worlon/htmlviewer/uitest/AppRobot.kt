@@ -20,6 +20,7 @@ import java.io.File
 import java.util.regex.Pattern
 
 const val APP = "com.worlon.htmlviewer"
+const val APP_NAME = "HTML Viewer & Editor"
 /** Long, because an emulator that has just started can take more than ten seconds to show a change. */
 const val WAIT = 30_000L
 const val SHORT = 2_500L
@@ -47,10 +48,22 @@ class AppRobot {
         assumeTrue("This phone can't switch to dark mode from a test", shell("cmd uimode night").contains("yes"))
     }
 
+    /** On a slow emulator Android's own home screen can hang, and the box about it covers every app. */
+    private fun closeBoxAboutAnotherApp() {
+        val box = device.findObject(containing("isn't responding")) ?: return
+        if (box.text.startsWith(APP_NAME)) return
+        (device.findObject(text("Close app")) ?: device.findObject(text("Wait")))?.click()
+        SystemClock.sleep(1_000)
+        lookAgain()
+    }
+
     fun reset() {
         shell("cmd uimode night no")
         shell("am force-stop $APP")
         shell("pm clear $APP")
+        // Clearing also takes the app off the list of recent apps, and Android ends the app for
+        // that a moment later. An app started before then is the one that gets ended, and never shows.
+        SystemClock.sleep(2_000)
         testFolder.deleteRecursively()
         storage.listFiles()?.filter { it.name.startsWith("aaa_") }?.forEach { it.deleteRecursively() }
         assertTrue("Test folder could not be made", testFolder.mkdirs())
@@ -67,7 +80,8 @@ class AppRobot {
     }
 
     fun start() {
-        shell("am start -W -n $APP/.MainActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
+        // Without -W, which now and then never returns on Android 14.
+        shell("am start -n $APP/.MainActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
         assertTrue("The app did not come to the front", has(By.pkg(APP), 30_000))
     }
 
@@ -117,6 +131,7 @@ class AppRobot {
         while (true) {
             lookAgain()
             try {
+                closeBoxAboutAnotherApp()
                 look()?.let { return it }
             } catch (e: StaleObjectException) {
                 // The screen changed while it was read.
@@ -252,14 +267,14 @@ class AppRobot {
         return false
     }
 
-    fun crashed(): Boolean = has(containing("keeps stopping"), 500) || has(containing("isn't responding"), 200)
+    fun crashed(): Boolean = has(matching(Pattern.quote(APP_NAME) + ".*(stopping|stopped|responding).*"), 700)
 
     // Pictures
 
     fun shot(name: String): File {
         device.waitForIdle(1_000)
         val dir = File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        return File(dir, "$name.png").also { device.takeScreenshot(it, 0.4f, 70) }
+        return File(dir, "$name.png").also { device.takeScreenshot(it) }
     }
 
     fun picture(): Bitmap {

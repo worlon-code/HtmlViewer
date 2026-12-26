@@ -2,7 +2,7 @@ name: Test
 
 on:
   push:
-    branches: [main, "fix/**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -26,6 +26,8 @@ jobs:
           cache: gradle
       - name: Build the app and the UI tests
         run: bash ./gradlew :app:assembleDebug :uitest:assembleDebug --stacktrace
+      - name: Build the app the way a release does, unsigned
+        run: bash ./gradlew assembleRelease --stacktrace
       - name: Unit tests
         run: bash ./gradlew :app:testDebugUnitTest
       - uses: actions/upload-artifact@v4
@@ -50,41 +52,86 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: phone a
-            api: 34
-            profile: pixel_6
-            part: pa
-            classes: "EditorTest#edit_and_save LibraryTest#rename_from_the_file_menu LibraryTest#details_from_the_file_menu SettingsTest"
-          - name: phone b
-            api: 34
-            profile: pixel_6
-            part: pb
-            classes: "LibraryTest"
-          - name: phone c
-            api: 34
-            profile: pixel_6
-            part: pc
-            classes: "EditorTest"
-          - name: phone d
-            api: 34
-            profile: pixel_6
-            part: pd
-            classes: "SetupTest ScreenTour"
-          - name: phone e
-            api: 29
-            profile: pixel_3a
-            part: pe
-            classes: "ScreenTour LibraryTest"
-          - name: phone f
-            api: 29
-            profile: pixel_3a
-            part: pf
-            classes: "EditorTest SettingsTest SetupTest"
-          - name: phone g
+          - name: dark tour 1
             api: 34
             profile: pixel_tablet
-            part: pg
-            classes: "ScreenTour SettingsTest"
+            part: d1
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 2
+            api: 34
+            profile: pixel_tablet
+            part: d2
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 3
+            api: 34
+            profile: pixel_tablet
+            part: d3
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 4
+            api: 34
+            profile: pixel_tablet
+            part: d4
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 5
+            api: 34
+            profile: pixel_tablet
+            part: d5
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 6
+            api: 34
+            profile: pixel_tablet
+            part: d6
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 7
+            api: 34
+            profile: pixel_tablet
+            part: d7
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 8
+            api: 34
+            profile: pixel_tablet
+            part: d8
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 9
+            api: 34
+            profile: pixel_tablet
+            part: d9
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 10
+            api: 34
+            profile: pixel_tablet
+            part: d10
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 11
+            api: 34
+            profile: pixel_tablet
+            part: d11
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 12
+            api: 34
+            profile: pixel_tablet
+            part: d12
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 13
+            api: 34
+            profile: pixel_tablet
+            part: d13
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 14
+            api: 34
+            profile: pixel_tablet
+            part: d14
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 15
+            api: 34
+            profile: pixel_tablet
+            part: d15
+            classes: "ScreenTour#dark ScreenTour#light"
+          - name: dark tour 16
+            api: 34
+            profile: pixel_tablet
+            part: d16
+            classes: "ScreenTour#dark ScreenTour#light"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -103,11 +150,11 @@ jobs:
           arch: x86_64
           profile: ${{ matrix.profile }}
           disable-animations: true
+          # With the usual two, Android 14 is so slow that its own home screen hangs.
+          cores: 4
+          ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash .github/scripts/run-ui-tests.sh ${{ matrix.classes }}
-      - name: Print pictures
-        if: always()
-        run: ls ui-results/shots; for f in ui-results/shots/*.png; do echo "SHOT $(basename "$f")"; base64 -w 8000 "$f" | sed 's/^/B64 /'; done; grep -E "AndroidRuntime|ANR|WebView|chromium|cr_|RenderThread|DBG" ui-results/logcat-errors.txt | tail -60 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

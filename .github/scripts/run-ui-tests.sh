@@ -12,7 +12,7 @@ adb wait-for-device
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-# A dialog about another app must not cover the one under test.
+# Shown, so that a test sees when the app itself stops or hangs.
 adb shell settings put global hide_error_dialogs 0
 adb shell settings put secure show_ime_with_hard_keyboard 1
 # Android's one-time explanation of full screen would lie over the first page that is scrolled.
@@ -28,6 +28,13 @@ else
   adb shell pm grant $pkg android.permission.READ_EXTERNAL_STORAGE
   adb shell pm grant $pkg android.permission.WRITE_EXTERNAL_STORAGE
 fi
+# A freshly started phone is busy with itself for a while. Tests start once it has calmed down.
+for _ in $(seq 20); do
+  load=$(adb shell cat /proc/loadavg | cut -d' ' -f1 | cut -d. -f1)
+  [ "${load:-9}" -lt 4 ] && break
+  sleep 6
+done
+adb logcat -G 16M || true
 adb logcat -c || true
 
 filter=()
@@ -35,10 +42,17 @@ if [ $# -gt 0 ]; then
   list=$(printf ",$pkg.%s" "$@")
   filter=(-e class "${list:1}")
 fi
-adb shell am instrument -w -r "${filter[@]}" \
-  $pkg/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$out/instrument.txt" | grep -E 'STATUS: test=|STATUS_CODE: (0|-)' || true
+# A test that hangs is stopped after four minutes and says where it was.
+adb shell am instrument -w -r -e timeout_msec 240000 "${filter[@]}" \
+  $pkg/androidx.test.runner.AndroidJUnitRunner | stdbuf -oL tr -d '\r' | tee "$out/instrument.txt" | grep --line-buffered -E 'STATUS: test=|STATUS_CODE: (0|-)' || true
 
 adb logcat -d -v time '*:E' | tail -n 4000 > "$out/logcat-errors.txt"
+adb logcat -d -v time > "$out/logcat-all.txt"
+adb shell ls -la --time-style=full-iso "/sdcard/Android/data/$pkg/files/shots" || true
+if ! grep -q "^OK (" "$out/instrument.txt"; then
+  adb shell cat /proc/meminfo | head -5
+  grep -nE "AndroidRuntime|ActivityManager|ActivityTaskManager|lowmemorykiller|lmkd|DEBUG  |libc    |Zygote|WindowManager|BackNav|htmlviewer|nexuslauncher" "$out/logcat-all.txt" | grep -vE "uitest.*(Uia|Query)" | cut -c1-330 | sed 's/^/LC /' | tail -n 1500
+fi
 adb pull "/sdcard/Android/data/$pkg/files/shots" "$out/shots" > /dev/null || true
 
 python3 -I .github/scripts/ui-results.py "$out/instrument.txt" "$out/results.md"
