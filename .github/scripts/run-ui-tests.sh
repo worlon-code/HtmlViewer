@@ -12,7 +12,7 @@ adb wait-for-device
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-# A dialog about another app must not cover the one under test.
+# Shown, so that a test sees when the app itself stops or hangs.
 adb shell settings put global hide_error_dialogs 0
 adb shell settings put secure show_ime_with_hard_keyboard 1
 # Android's one-time explanation of full screen would lie over the first page that is scrolled.
@@ -28,6 +28,12 @@ else
   adb shell pm grant $pkg android.permission.READ_EXTERNAL_STORAGE
   adb shell pm grant $pkg android.permission.WRITE_EXTERNAL_STORAGE
 fi
+# A freshly started phone is busy with itself for a while. Tests start once it has calmed down.
+for _ in $(seq 20); do
+  load=$(adb shell cat /proc/loadavg | cut -d' ' -f1 | cut -d. -f1)
+  [ "${load:-9}" -lt 4 ] && break
+  sleep 6
+done
 adb logcat -c || true
 
 filter=()

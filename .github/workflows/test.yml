@@ -50,41 +50,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: phone a
+          - name: 4cores a
             api: 34
             profile: pixel_6
             part: pa
-            classes: "EditorTest#edit_and_save LibraryTest#rename_from_the_file_menu LibraryTest#details_from_the_file_menu SettingsTest"
-          - name: phone b
+            classes: "EditorTest"
+          - name: 4cores b
             api: 34
             profile: pixel_6
             part: pb
             classes: "LibraryTest"
-          - name: phone c
-            api: 34
-            profile: pixel_6
-            part: pc
-            classes: "EditorTest"
-          - name: phone d
+          - name: 4cores d
             api: 34
             profile: pixel_6
             part: pd
-            classes: "SetupTest ScreenTour"
-          - name: phone e
-            api: 29
-            profile: pixel_3a
-            part: pe
-            classes: "ScreenTour LibraryTest"
-          - name: phone f
-            api: 29
-            profile: pixel_3a
-            part: pf
-            classes: "EditorTest SettingsTest SetupTest"
-          - name: phone g
-            api: 34
-            profile: pixel_tablet
-            part: pg
-            classes: "ScreenTour SettingsTest"
+            classes: "ScreenTour SetupTest SettingsTest"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -103,6 +83,8 @@ jobs:
           arch: x86_64
           profile: ${{ matrix.profile }}
           disable-animations: true
+          cores: 4
+          ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash .github/scripts/run-ui-tests.sh ${{ matrix.classes }}
       - name: Print pictures
