@@ -26,6 +26,8 @@ jobs:
           cache: gradle
       - name: Build the app and the UI tests
         run: bash ./gradlew :app:assembleDebug :uitest:assembleDebug --stacktrace
+      - name: Build the app the way a release does, unsigned
+        run: bash ./gradlew assembleRelease --stacktrace
       - name: Unit tests
         run: bash ./gradlew :app:testDebugUnitTest
       - uses: actions/upload-artifact@v4

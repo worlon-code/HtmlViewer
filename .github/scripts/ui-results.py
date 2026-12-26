@@ -33,6 +33,8 @@ with open(sys.argv[2], "w", encoding="utf-8") as f:
         f.write("**The run stopped before the end.**\n\n")
     f.write("| Screen | Test | Result | Reason |\n|---|---|---|---|\n")
     for cls, test, code, stack in rows:
-        reason = stack.strip().splitlines()[0][:260].replace("|", "\\|") if stack.strip() else ""
+        # The first lines say what was missing and what was on the screen instead.
+        said = stack.strip().split("\n\tat ")[0]
+        reason = " ".join(said.split())[:700].replace("|", "\\|")
         f.write(f"| {cls} | {test.replace('_', ' ')} | {names.get(code, code)} | {reason} |\n")
 sys.exit(1 if bad or not finished or not rows else 0)

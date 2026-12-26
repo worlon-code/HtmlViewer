@@ -34,7 +34,7 @@ class ScreenTour : ScreenTest() {
             app.shot("$prefix-09-${name.replace('.', '-')}")
             app.shell("am force-stop $APP"); app.start(); app.find(app.text("AAA_test"), 20_000)
         }
-        app.tapDesc("Library"); app.shot("$prefix-10-library")
+        app.tapDesc("Library"); app.find(app.text("Recent files")); app.shot("$prefix-10-library")
         app.openSettings(); app.shot("$prefix-11-settings")
         app.scrollTo(app.containing("Current Version")); app.shot("$prefix-12-settings-end")
         assertFalse(app.crashed())
