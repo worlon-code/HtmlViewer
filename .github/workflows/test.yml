@@ -52,26 +52,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: starts clear
+          - name: starts a
             api: 34
             profile: pixel_6
-            part: clear
-            classes: "clear 40"
-          - name: starts stop
+            part: a
+            classes: "a_like_the_tests"
+          - name: starts a tablet
+            api: 34
+            profile: pixel_tablet
+            part: a tablet
+            classes: "a_like_the_tests"
+          - name: starts b
             api: 34
             profile: pixel_6
-            part: stop
-            classes: "stop 40"
-          - name: starts calm
+            part: b
+            classes: "b_with_a_pause"
+          - name: starts c
             api: 34
             profile: pixel_6
-            part: calm
-            classes: "calm 40"
-          - name: starts clear2
-            api: 34
-            profile: pixel_6
-            part: clear2
-            classes: "clear 40"
+            part: c
+            classes: "c_only_stopped"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -98,5 +98,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screens-${{ matrix.api }}-${{ matrix.profile }}-${{ matrix.part }}
+          name: s-${{ matrix.profile }}-${{ matrix.part }}
           path: ui-results
