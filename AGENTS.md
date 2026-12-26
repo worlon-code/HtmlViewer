@@ -101,6 +101,8 @@ When the user says to increase the version after the `0.0.x` series, continue wi
 1.1.0, 1.1.1, 1.1.2, ...
 ```
 
+To build and publish a release, follow [RELEASING.md](RELEASING.md).
+
 Release rules:
 
 - Android `versionName` must match the GitHub release version.
