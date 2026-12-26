@@ -19,3 +19,8 @@ HtmlViewer.code-workspace
 /app/build
 
 *.apk
+
+# Signing secrets
+/key.properties
+*.jks
+*.keystore
