@@ -14,7 +14,6 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
-import androidx.test.uiautomator.Until
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import java.io.File
@@ -69,7 +68,7 @@ class AppRobot {
 
     fun start() {
         shell("am start -W -n $APP/.MainActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
-        assertTrue("The app did not come to the front", device.wait(Until.hasObject(By.pkg(APP)), 30_000))
+        assertTrue("The app did not come to the front", has(By.pkg(APP), 30_000))
     }
 
     fun freshStart() {
@@ -105,17 +104,52 @@ class AppRobot {
     /** Only in the app itself, because the phone's own keys are called Back and Home as well. */
     fun desc(value: String): BySelector = By.desc(value).pkg(APP)
 
+    /**
+     * Android remembers what was on the screen for tests, and on a busy emulator that memory can
+     * stay behind the real screen. Setting the service info again makes it forget.
+     */
+    private fun lookAgain() {
+        instrumentation.uiAutomation.serviceInfo = instrumentation.uiAutomation.serviceInfo
+    }
+
+    private fun <T : Any> waitFor(timeout: Long, look: () -> T?): T? {
+        val end = SystemClock.uptimeMillis() + timeout
+        while (true) {
+            lookAgain()
+            try {
+                look()?.let { return it }
+            } catch (e: StaleObjectException) {
+                // The screen changed while it was read.
+            }
+            if (SystemClock.uptimeMillis() >= end) return null
+            SystemClock.sleep(200)
+        }
+    }
+
     fun find(selector: BySelector, timeout: Long = WAIT): UiObject2 =
-        retryStale { device.wait(Until.findObject(selector), timeout) }
+        waitFor(timeout) { device.findObject(selector) }
             ?: throw AssertionError("Not on screen: $selector\nOn screen: ${visibleText()}")
 
     fun has(selector: BySelector, timeout: Long = SHORT): Boolean =
-        device.wait(Until.hasObject(selector), timeout) == true
+        waitFor(timeout) { device.findObject(selector) } != null
 
     fun gone(selector: BySelector, timeout: Long = WAIT): Boolean =
-        device.wait(Until.gone(selector), timeout) == true
+        waitFor(timeout) { if (device.hasObject(selector)) null else true } == true
+
+    /** Finds a thing that has stopped moving, because a dialog slides up when the keyboard opens. */
+    private fun findAtRest(selector: BySelector, timeout: Long): UiObject2 {
+        var before = find(selector, timeout).visibleBounds
+        repeat(10) {
+            SystemClock.sleep(250)
+            val thing = find(selector, timeout)
+            if (thing.visibleBounds == before) return thing
+            before = thing.visibleBounds
+        }
+        return find(selector, timeout)
+    }
 
     fun visibleText(): List<String> = try {
+        lookAgain()
         device.findObjects(By.text(Pattern.compile(".+", Pattern.DOTALL)))
             .mapNotNull { it.text?.take(80) }.take(60)
     } catch (e: StaleObjectException) {
@@ -125,7 +159,7 @@ class AppRobot {
     // Doing things
 
     fun tap(selector: BySelector, timeout: Long = WAIT) {
-        retryStale { find(selector, timeout).click() }
+        retryStale { findAtRest(selector, timeout).click() }
         device.waitForIdle(1_000)
     }
 
@@ -141,7 +175,7 @@ class AppRobot {
     /** Opens the three-dot menu on the row that shows [name]. */
     fun openMenuFor(name: String) {
         retryStale {
-            val row = find(text(name)).visibleBounds
+            val row = findAtRest(text(name), WAIT).visibleBounds
             val button = device.findObjects(desc("Menu"))
                 .minByOrNull { kotlin.math.abs(it.visibleBounds.centerY() - row.centerY()) }
                 ?: throw AssertionError("No menu button beside $name")
@@ -164,7 +198,7 @@ class AppRobot {
         device.pressBack()
         find(text("AAA_test"))
         SystemClock.sleep(700)
-        if (device.hasObject(desc("Back"))) device.pressBack()
+        if (has(desc("Back"), 0)) device.pressBack()
         assertTrue("Back did not lead to the first screen", gone(desc("Back")))
         find(desc("Settings"))
     }
@@ -193,7 +227,7 @@ class AppRobot {
 
     fun scrollTo(selector: BySelector): UiObject2 {
         repeat(12) {
-            retryStale { device.findObject(selector) }?.let { return it }
+            waitFor(300) { device.findObject(selector) }?.let { return it }
             retryStale<Unit> {
                 val area = device.findObject(By.scrollable(true)) ?: return@retryStale
                 area.setGestureMargin(120); area.scroll(Direction.DOWN, 0.6f)
@@ -272,7 +306,7 @@ class AppRobot {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         if (writable) intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         context.startActivity(intent)
-        assertTrue("The app did not open", device.wait(Until.hasObject(By.pkg(APP)), 30_000))
+        assertTrue("The app did not open", has(By.pkg(APP), 30_000))
     }
 
     /** The screen can change between finding a thing and touching it. */

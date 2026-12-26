@@ -3,7 +3,6 @@ package com.worlon.htmlviewer.uitest
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Until
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -44,7 +43,7 @@ class SetupTest : ScreenTest() {
         Thread.sleep(4_000)
         assertTrue(
             "The app opened Android's settings again by itself",
-            app.device.wait(Until.hasObject(By.pkg(APP)), 5_000) == true && app.inFront() == APP
+            app.has(By.pkg(APP), 5_000) && app.inFront() == APP
         )
     }
 
