@@ -23,9 +23,9 @@ class ScreenTour : ScreenTest() {
         app.shot("$prefix-01-home")
         app.openTestFolder(); app.shot("$prefix-02-folder")
         app.tapDesc("Toggle View Mode"); Thread.sleep(500); app.shot("$prefix-03-grid"); app.tapDesc("Toggle View Mode")
-        app.openMenuFor("app.js"); app.shot("$prefix-04-file-menu"); app.device.pressBack()
-        app.tapText("index.html"); app.find(app.containing("Sample page"), 20_000); app.shot("$prefix-05-preview-html")
-        app.tapDesc("Menu"); app.shot("$prefix-06-preview-menu"); app.device.pressBack()
+        app.openMenuFor("app.js"); app.shot("$prefix-04-file-menu"); app.closeMenu("Rename")
+        app.tapText("index.html"); app.find(app.containing("Sample page")); app.shot("$prefix-05-preview-html")
+        app.tapDesc("Menu"); app.shot("$prefix-06-preview-menu"); app.closeMenu("Rename")
         app.tapText("Code"); app.find(app.containing("Ln 1")); app.shot("$prefix-07-editor-html")
         app.tapDesc("Find"); Thread.sleep(800); app.shot("$prefix-08-editor-find")
         app.shell("am force-stop $APP"); app.start(); app.find(app.text("AAA_test"), 20_000)
@@ -53,7 +53,7 @@ class ScreenTour : ScreenTest() {
         app.shot("sideways-01-home")
         app.openTestFolder(); app.shot("sideways-02-folder")
         app.scrollTo(app.text("index.html")).click()
-        app.find(app.containing("Sample page"), 20_000); app.shot("sideways-03-preview")
+        app.find(app.containing("Sample page")); app.shot("sideways-03-preview")
         app.device.setOrientationNatural()
     }
 }
