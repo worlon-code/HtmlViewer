@@ -171,7 +171,7 @@ class PreviewTest : ScreenTest() {
         val w = app.device.displayWidth; val h = app.device.displayHeight
         repeat(14) { app.device.swipe(w / 2, h * 7 / 10, w / 2, h * 3 / 10, 12) }
         assertTrue(app.has(app.containing("the very end"), WAIT))
-        repeat(2) { app.device.swipe(w / 2, h * 3 / 10, w / 2, h * 6 / 10, 12) }
+        app.device.swipe(w / 2, h * 3 / 10, w / 2, h * 6 / 10, 250) // slowly
         assertTrue("The bars did not come back", app.has(app.text("Code"), WAIT))
     }
 

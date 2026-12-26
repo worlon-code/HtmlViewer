@@ -50,10 +50,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Android 10 phone
-            api: 29
-            profile: pixel_3a
-            classes: "OpenWithTest PreviewTest SetupTest"
+          - name: Android 14 phone
+            api: 34
+            profile: pixel_6
+            classes: "PreviewTest#a_long_page_can_be_read_to_the_end PreviewTest#markdown_preview_is_dark_in_dark_mode LibraryTest#dark_mode_makes_the_file_list_dark SettingsTest#a_folder_chosen_in_the_picker_is_used_at_once_and_works SetupTest EditorTest#unsaved_text_survives_a_change_to_dark_mode"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
