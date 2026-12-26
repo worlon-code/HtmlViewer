@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
-class SettingsRepository(private val context: Context) {
+class SettingsRepository(context: Context) {
+
+    private val context = context.applicationContext
 
     companion object {
         private val KEY_SELECTED_FOLDER_URI = stringPreferencesKey("selected_folder_uri")
@@ -88,16 +90,12 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun saveRecentFiles(jsonArrayString: String) {
-        context.dataStore.edit { preferences ->
-            preferences[KEY_RECENT_FILES] = jsonArrayString
-        }
+    suspend fun updateRecentFiles(change: (String) -> String) {
+        context.dataStore.edit { it[KEY_RECENT_FILES] = change(it[KEY_RECENT_FILES] ?: "[]") }
     }
 
-    suspend fun saveStarredFolders(jsonArrayString: String) {
-        context.dataStore.edit { preferences ->
-            preferences[KEY_STARRED_FOLDERS] = jsonArrayString
-        }
+    suspend fun updateStarredFolders(change: (String) -> String) {
+        context.dataStore.edit { it[KEY_STARRED_FOLDERS] = change(it[KEY_STARRED_FOLDERS] ?: "[]") }
     }
 
     suspend fun saveDefaultScreen(screen: String) {

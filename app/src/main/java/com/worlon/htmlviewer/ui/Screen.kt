@@ -11,5 +11,4 @@ sealed class Screen(val route: String) {
     object Editor : Screen("editor?uri={uri}") {
         fun createRoute(uri: Uri) = "editor?uri=${Uri.encode(uri.toString())}"
     }
-    object Settings : Screen("settings")
 }

@@ -2,4 +2,7 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <external-path name="external_files" path="."/>
     <cache-path name="cache_files" path="."/>
+    <files-path name="app_files" path="."/>
+    <!-- Memory cards, which are not part of the paths above. -->
+    <root-path name="storage" path="storage/"/>
 </paths>

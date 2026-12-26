@@ -1,21 +1,20 @@
 package com.worlon.htmlviewer.ui.library
 
-import android.net.Uri
+import android.text.format.DateFormat
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -25,88 +24,87 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.DpOffset
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.worlon.htmlviewer.data.FileItem
-import com.worlon.htmlviewer.data.SettingsRepository
-import java.text.SimpleDateFormat
-import java.util.*
+import com.worlon.htmlviewer.data.FileNames
+import com.worlon.htmlviewer.ui.common.DeleteDialog
+import com.worlon.htmlviewer.ui.common.DetailsDialog
+import com.worlon.htmlviewer.ui.common.MessagePanel
+import com.worlon.htmlviewer.ui.common.NameDialog
+import com.worlon.htmlviewer.ui.common.rememberFolderPicker
+import java.util.Date
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+/** What is asked about a file. It holds the file itself, so a question can't end up at another one. */
+private sealed interface Question {
+    class Create(val isFolder: Boolean, val suggestedName: String) : Question
+    class Menu(val item: FileItem) : Question
+    class Rename(val item: FileItem) : Question
+    class Details(val item: FileItem) : Question
+    class Delete(val item: FileItem) : Question
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
-    settingsRepository: SettingsRepository,
     onOpenFile: (FileItem) -> Unit,
     settingsContent: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val currentFolderUri by viewModel.currentFolderUri.collectAsState()
-    val folderHistory by viewModel.folderHistory.collectAsState()
-    val files by viewModel.filteredFiles.collectAsState()
+    val selectedTab by viewModel.tab.collectAsState()
+    val openFolder by viewModel.openFolder.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
-    val sortType by viewModel.sortType.collectAsState()
     val isGridView by viewModel.isGridView.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
-    val recentFiles by viewModel.recentFiles.collectAsState()
-    val starredFolders by viewModel.starredFolders.collectAsState()
+    val message by viewModel.message.collectAsState()
 
-    var showSearch by remember { mutableStateOf(false) }
-    var showCreateDialog by remember { mutableStateOf(false) }
-    var createTypeIsFolder by remember { mutableStateOf(false) }
-    var selectedFileForMenu by remember { mutableStateOf<FileItem?>(null) }
-    var showRenameDialog by remember { mutableStateOf(false) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var showDetailsSheet by remember { mutableStateOf(false) }
-    
-    val defaultScreenSetting by settingsRepository.defaultScreenFlow.collectAsState(initial = "home")
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var question by remember { mutableStateOf<Question?>(null) }
+    val ask = { it: Question -> question = it }
 
-    LaunchedEffect(defaultScreenSetting) {
-        selectedTab = when (defaultScreenSetting) {
-            "library" -> 1
-            "settings" -> 2
-            else -> 0
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refresh()
+        onPauseOrDispose { }
+    }
+
+    val open = { item: FileItem -> if (item.isDirectory) viewModel.openFolder(item) else onOpenFile(item) }
+
+    // The one that is composed last goes first.
+    BackHandler(enabled = openFolder != null) { viewModel.back() }
+    BackHandler(enabled = searchQuery != null) { viewModel.setSearchQuery(null) }
+
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.showSnackbar(it, duration = SnackbarDuration.Long)
+            viewModel.message.value = null
         }
     }
 
-    // Dialog Input State
-    var textInputState by remember { mutableStateOf("") }
-
-    // Intercept back button if history is not empty
-    BackHandler(enabled = folderHistory.isNotEmpty()) {
-        viewModel.navigateBack()
-    }
+    // Folders open from the Library tab too, and then show as a part of Home.
+    val tab = if (openFolder != null) Tab.HOME else selectedTab ?: return
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    if (showSearch) {
-                        TextField(
-                            value = searchQuery,
-                            onValueChange = { viewModel.setSearchQuery(it) },
-                            placeholder = { Text("Search files...") },
-                            singleLine = true,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                                unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                                disabledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    if (searchQuery != null) {
+                        SearchField(searchQuery.orEmpty(), viewModel::setSearchQuery)
                     } else {
-                        val isRoot = folderHistory.isEmpty()
-                        val titleText = if (isRoot) "HTML Editor" else {
-                            currentFolderUri?.lastPathSegment?.let { Uri.decode(it) } ?: "Library"
-                        }
                         Text(
-                            text = titleText,
+                            text = openFolder?.name ?: when (tab) {
+                                Tab.HOME -> "HTML Editor"
+                                Tab.LIBRARY -> "Library"
+                                Tab.SETTINGS -> "Settings"
+                            },
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 20.sp,
                             maxLines = 1,
@@ -115,562 +113,319 @@ fun LibraryScreen(
                     }
                 },
                 navigationIcon = {
-                    if (folderHistory.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.navigateBack() }) {
+                    if (openFolder != null) {
+                        IconButton(onClick = viewModel::back) {
                             Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    } else {
-                        IconButton(onClick = { /* Open Drawer Placeholder */ }) {
-                            Icon(Icons.Filled.Menu, contentDescription = "Menu")
                         }
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
-                        showSearch = !showSearch
-                        if (!showSearch) {
-                            viewModel.setSearchQuery("")
+                    if (tab == Tab.HOME) {
+                        IconButton(onClick = { viewModel.setSearchQuery(if (searchQuery == null) "" else null) }) {
+                            Icon(
+                                imageVector = if (searchQuery != null) Icons.Filled.Close else Icons.Filled.Search,
+                                contentDescription = if (searchQuery != null) "Close search" else "Search"
+                            )
                         }
-                    }) {
-                        Icon(
-                            imageVector = if (showSearch) Icons.Filled.Close else Icons.Filled.Search,
-                            contentDescription = "Search"
-                        )
-                    }
-                    if (folderHistory.isEmpty()) {
-                        IconButton(onClick = { showCreateDialog = true }) {
-                            Icon(Icons.Filled.Add, contentDescription = "Add")
+                        SortButton(viewModel::setSortType)
+                        IconButton(onClick = viewModel::toggleViewMode) {
+                            Icon(
+                                imageVector = if (isGridView) Icons.Filled.ViewList else Icons.Filled.GridView,
+                                contentDescription = "Toggle View Mode"
+                            )
                         }
-                    } else {
-                        var showSortMenu by remember { mutableStateOf(false) }
-                        IconButton(onClick = { showSortMenu = true }) {
-                            Icon(Icons.Filled.Sort, contentDescription = "Sort")
-                        }
-                        DropdownMenu(
-                        expanded = showSortMenu,
-                        onDismissRequest = { showSortMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Name (A to Z)") },
-                            onClick = { viewModel.setSortType(SortType.NAME_ASC); showSortMenu = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Name (Z to A)") },
-                            onClick = { viewModel.setSortType(SortType.NAME_DESC); showSortMenu = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Date (Newest first)") },
-                            onClick = { viewModel.setSortType(SortType.DATE_NEWEST); showSortMenu = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Date (Oldest first)") },
-                            onClick = { viewModel.setSortType(SortType.DATE_OLDEST); showSortMenu = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Size (Largest)") },
-                            onClick = { viewModel.setSortType(SortType.SIZE_LARGEST); showSortMenu = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Size (Smallest)") },
-                            onClick = { viewModel.setSortType(SortType.SIZE_SMALLEST); showSortMenu = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Type") },
-                            onClick = { viewModel.setSortType(SortType.TYPE); showSortMenu = false }
-                        )
                     }
                 }
-                if (folderHistory.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.toggleViewMode() }) {
-                        Icon(
-                            imageVector = if (isGridView) Icons.Filled.ViewList else Icons.Filled.GridView,
-                            contentDescription = "Toggle View Mode"
-                        )
-                    }
-                }
-            }
-        )
-    },
-        floatingActionButton = {
-            var showFabMenu by remember { mutableStateOf(false) }
-            Box(contentAlignment = Alignment.BottomEnd) {
-                FloatingActionButton(
-                    onClick = { showFabMenu = !showFabMenu },
-                    containerColor = androidx.compose.ui.graphics.Color(0xFF00696B),
-                    contentColor = androidx.compose.ui.graphics.Color.White,
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(
-                        imageVector = if (showFabMenu) Icons.Filled.Close else Icons.Filled.Add,
-                        contentDescription = "Add New"
-                    )
-                }
-
-                DropdownMenu(
-                    expanded = showFabMenu,
-                    onDismissRequest = { showFabMenu = false },
-                    offset = DpOffset(0.dp, (-60).dp)
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("New HTML File") },
-                        leadingIcon = { Icon(Icons.Filled.Code, contentDescription = null) },
-                        onClick = {
-                            createTypeIsFolder = false
-                            textInputState = "index.html"
-                            showCreateDialog = true
-                            showFabMenu = false
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("New Custom File") },
-                        leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) },
-                        onClick = {
-                            createTypeIsFolder = false
-                            textInputState = "untitled.txt"
-                            showCreateDialog = true
-                            showFabMenu = false
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("New Folder") },
-                        leadingIcon = { Icon(Icons.Outlined.Folder, contentDescription = null) },
-                        onClick = {
-                            createTypeIsFolder = true
-                            textInputState = "New Folder"
-                            showCreateDialog = true
-                            showFabMenu = false
-                        }
-                    )
-                }
-            }
+            )
         },
-        bottomBar = {
-            if (folderHistory.isEmpty()) {
-                NavigationBar(
-                    containerColor = androidx.compose.ui.graphics.Color(0xFFEBECEC),
-                    tonalElevation = 0.dp
-                ) {
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        icon = { Icon(Icons.Outlined.Folder, contentDescription = "Home") },
-                        colors = NavigationBarItemDefaults.colors(
-                            indicatorColor = androidx.compose.ui.graphics.Color(0xFFD8EDEA),
-                            selectedIconColor = androidx.compose.ui.graphics.Color(0xFF00696B)
-                        )
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        icon = { Icon(Icons.Outlined.StarBorder, contentDescription = "Library") },
-                        colors = NavigationBarItemDefaults.colors(
-                            indicatorColor = androidx.compose.ui.graphics.Color(0xFFD8EDEA),
-                            selectedIconColor = androidx.compose.ui.graphics.Color(0xFF00696B)
-                        )
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        icon = { Icon(Icons.Outlined.Settings, contentDescription = "Settings") },
-                        colors = NavigationBarItemDefaults.colors(
-                            indicatorColor = androidx.compose.ui.graphics.Color(0xFFD8EDEA),
-                            selectedIconColor = androidx.compose.ui.graphics.Color(0xFF00696B)
-                        )
-                    )
-                }
-            }
-        }
+        snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = { if (tab == Tab.HOME) AddButton(ask) },
+        bottomBar = { if (openFolder == null) TabBar(tab, viewModel::selectTab) }
     ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            if (selectedTab == 2) {
-                settingsContent()
-            } else if (isLoading) {
-                SkeletonLoadingList()
-            } else if (selectedTab == 1) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF6F7F7)),
-                    contentPadding = PaddingValues(bottom = 80.dp)
-                ) {
-                    if (starredFolders.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = "Starred Folders",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp)
-                            )
-                        }
-                        items(starredFolders) { folder ->
-                            FolderCard(
-                                item = folder,
-                                onClick = { 
-                                    viewModel.navigateToFolder(folder.uri)
-                                    selectedTab = 0
-                                },
-                                onMenuClick = { selectedFileForMenu = folder }
-                            )
-                        }
-                    }
-                    
-                    if (recentFiles.isNotEmpty()) {
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 24.dp, end = 16.dp, bottom = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Recent edits",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
-                                )
-                                Icon(Icons.Filled.FilterList, contentDescription = "Filter")
-                            }
-                        }
-                        items(recentFiles) { file ->
-                            RecentListCard(
-                                item = file,
-                                onClick = { onOpenFile(file) },
-                                onMenuClick = { selectedFileForMenu = file }
-                            )
-                        }
-                    }
-                }
-            } else if (files.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        Icons.Outlined.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(72.dp),
-                        tint = MaterialTheme.colorScheme.secondary
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        "No files found",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        "This folder is empty or contains unsupported file types.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                }
-            } else {
-                val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-                val columns = if (screenWidth > 600.dp) 3 else 2
-                val isRoot = folderHistory.isEmpty()
-                val displayFiles = if (isRoot) files.filter { it.isDirectory } else files
-                
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF6F7F7)),
-                    contentPadding = PaddingValues(bottom = 80.dp)
-                ) {
-                    if (isRoot) {
-                        item {
-                            Text(
-                                text = "Library",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp)
-                            )
-                        }
-                        
-                        val rootFolders = files.filter { it.isDirectory }
-                        items(rootFolders) { folder ->
-                            FolderCard(
-                                item = folder,
-                                onClick = { viewModel.navigateToFolder(folder.uri) },
-                                onMenuClick = { selectedFileForMenu = folder }
-                            )
-                        }
-                    } else {
-                        // Standard view for subfolders
-                        if (displayFiles.isEmpty()) {
-                            item {
-                                Text(
-                                    text = "No items here",
-                                    modifier = Modifier.padding(16.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        } else if (isGridView) {
-                            val chunked = displayFiles.chunked(columns)
-                            items(chunked) { rowItems ->
-                                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                                    for (item in rowItems) {
-                                        Box(modifier = Modifier.weight(1f).padding(4.dp)) {
-                                            GridFileCard(
-                                                item = item,
-                                                onClick = {
-                                                    if (item.isDirectory) viewModel.navigateToFolder(item.uri)
-                                                    else onOpenFile(item)
-                                                },
-                                                onLongClick = { selectedFileForMenu = item }
-                                            )
-                                        }
-                                    }
-                                    for (i in 0 until (columns - rowItems.size)) {
-                                        Spacer(modifier = Modifier.weight(1f).padding(4.dp))
-                                    }
-                                }
-                            }
-                        } else {
-                            items(displayFiles) { item ->
-                                ListFileRow(
-                                    item = item,
-                                    onClick = {
-                                        if (item.isDirectory) viewModel.navigateToFolder(item.uri)
-                                        else onOpenFile(item)
-                                    },
-                                    onLongClick = { selectedFileForMenu = item }
-                                )
-                            }
-                        }
-                    }
-                }
+        Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+            when (tab) {
+                Tab.SETTINGS -> settingsContent()
+                Tab.LIBRARY -> ShortcutList(viewModel, open, ask)
+                Tab.HOME -> FileList(viewModel, isGridView, open, ask)
             }
         }
     }
 
-    // New File/Folder Dialog
-    if (showCreateDialog) {
-        AlertDialog(
-            onDismissRequest = { showCreateDialog = false },
-            title = { Text(if (createTypeIsFolder) "New Folder" else "New File") },
-            text = {
-                OutlinedTextField(
-                    value = textInputState,
-                    onValueChange = { textInputState = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (textInputState.isNotBlank()) {
-                            if (createTypeIsFolder) {
-                                viewModel.createDirectory(textInputState)
-                            } else {
-                                val ext = textInputState.substringAfterLast('.', "")
-                                val mime = when (ext.lowercase()) {
-                                    "html", "htm" -> "text/html"
-                                    "css" -> "text/css"
-                                    "js" -> "text/javascript"
-                                    "json" -> "application/json"
-                                    "md" -> "text/markdown"
-                                    "csv" -> "text/csv"
-                                    "xml" -> "text/xml"
-                                    else -> "text/plain"
-                                }
-                                viewModel.createFile(textInputState, mime)
-                            }
-                            showCreateDialog = false
-                        }
-                    }
-                ) {
-                    Text("Create")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) {
-                    Text("Cancel")
-                }
-            }
+    val dismiss = { question = null }
+    when (val q = question) {
+        null -> Unit
+        is Question.Create -> NameDialog(
+            title = if (q.isFolder) "New Folder" else "New File",
+            initialName = q.suggestedName,
+            button = "Create",
+            onDismiss = dismiss,
+            onSubmit = { viewModel.create(it, q.isFolder) }
         )
-    }
-
-    // Context Menu Bottom Sheet/Dialog for Selected File
-    selectedFileForMenu?.let { item ->
-        val detailsName = item.name
-        AlertDialog(
-            onDismissRequest = { selectedFileForMenu = null },
-            title = { Text(detailsName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (item.isDirectory) {
-                        val isStarred = starredFolders.any { it.uri == item.uri }
-                        TextButton(
-                            onClick = {
-                                viewModel.toggleStarredFolder(item)
-                                selectedFileForMenu = null
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(if (isStarred) Icons.Filled.Star else Icons.Outlined.StarBorder, contentDescription = null)
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Text(if (isStarred) "Unstar" else "Star", fontSize = 16.sp)
-                            }
-                        }
-                    }
-                    TextButton(
-                        onClick = {
-                            textInputState = item.name
-                            showRenameDialog = true
-                            selectedFileForMenu = null
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Edit, contentDescription = null)
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Text("Rename", fontSize = 16.sp)
-                        }
-                    }
-
-                    TextButton(
-                        onClick = {
-                            showDetailsSheet = true
-                            selectedFileForMenu = null
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Info, contentDescription = null)
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Text("Details", fontSize = 16.sp)
-                        }
-                    }
-
-                    TextButton(
-                        onClick = {
-                            showDeleteDialog = true
-                            selectedFileForMenu = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                    ) {
-                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Delete, contentDescription = null)
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Text("Delete", fontSize = 16.sp)
-                        }
-                    }
-                }
-            },
-            confirmButton = {}
+        is Question.Menu -> FileMenu(q.item, viewModel, dismiss, ask)
+        is Question.Rename -> NameDialog(
+            title = if (q.item.isDirectory) "Rename folder" else "Rename file",
+            initialName = q.item.name,
+            button = "Rename",
+            onDismiss = dismiss,
+            onSubmit = { viewModel.rename(q.item, it) }
         )
-    }
-
-    // Rename Dialog
-    if (showRenameDialog && selectedFileForMenu != null) {
-        val activeItem = selectedFileForMenu!!
-        AlertDialog(
-            onDismissRequest = { showRenameDialog = false },
-            title = { Text("Rename") },
-            text = {
-                OutlinedTextField(
-                    value = textInputState,
-                    onValueChange = { textInputState = it },
-                    label = { Text("New name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (textInputState.isNotBlank()) {
-                            viewModel.renameFile(activeItem, textInputState)
-                            showRenameDialog = false
-                            selectedFileForMenu = null
-                        }
-                    }
-                ) {
-                    Text("Rename")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-
-    // Delete Confirmation Dialog
-    if (showDeleteDialog && selectedFileForMenu != null) {
-        val activeItem = selectedFileForMenu!!
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Confirm Delete") },
-            text = { Text("Are you sure you want to permanently delete \"${activeItem.name}\"? This operation cannot be undone.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.deleteFile(activeItem)
-                        showDeleteDialog = false
-                        selectedFileForMenu = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-
-    // Details Modal Sheet
-    if (showDetailsSheet && selectedFileForMenu != null) {
-        val activeItem = selectedFileForMenu!!
-        val dateStr = SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault()).format(Date(activeItem.lastModified))
-        val sizeStr = if (activeItem.isDirectory) "" else Formatter.formatShortFileSize(context, activeItem.size)
-        
-        AlertDialog(
-            onDismissRequest = { showDetailsSheet = false },
-            title = { Text("Details") },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    DetailRow(label = "Name", value = activeItem.name)
-                    DetailRow(label = "Type", value = if (activeItem.isDirectory) "Directory" else (activeItem.mimeType ?: "Unknown"))
-                    if (!activeItem.isDirectory) {
-                        DetailRow(label = "Size", value = sizeStr)
-                    }
-                    DetailRow(label = "Last Modified", value = dateStr)
-                    DetailRow(label = "Location", value = activeItem.uri.toString())
-                }
-            },
-            confirmButton = {
-                Button(onClick = { showDetailsSheet = false }) {
-                    Text("Close")
-                }
-            }
-        )
+        is Question.Details -> DetailsDialog(q.item, viewModel.files.describe(q.item.uri), dismiss)
+        is Question.Delete -> DeleteDialog(q.item, viewModel.files, dismiss) {
+            viewModel.delete(q.item)
+            dismiss()
+        }
     }
 }
 
 @Composable
-fun DetailRow(label: String, value: String) {
-    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-        Text(text = label, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
-        Text(text = value, fontSize = 14.sp, modifier = Modifier.fillMaxWidth())
+private fun SearchField(query: String, onChange: (String) -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    TextField(
+        value = query,
+        onValueChange = onChange,
+        placeholder = { Text("Search files...") },
+        singleLine = true,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+        ),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus)
+    )
+}
+
+@Composable
+private fun SortButton(onSort: (SortType) -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { isOpen = true }) {
+            Icon(Icons.Filled.Sort, contentDescription = "Sort")
+        }
+        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+            for (type in SortType.values()) {
+                DropdownMenuItem(text = { Text(type.label) }, onClick = { onSort(type); isOpen = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddButton(ask: (Question) -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    fun create(isFolder: Boolean, name: String) {
+        isOpen = false
+        ask(Question.Create(isFolder, name))
+    }
+    Box(contentAlignment = Alignment.BottomEnd) {
+        FloatingActionButton(
+            onClick = { isOpen = !isOpen },
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Icon(if (isOpen) Icons.Filled.Close else Icons.Filled.Add, contentDescription = "Add New")
+        }
+        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }, offset = DpOffset(0.dp, (-60).dp)) {
+            DropdownMenuItem(
+                text = { Text("New HTML File") },
+                leadingIcon = { Icon(Icons.Filled.Code, contentDescription = null) },
+                onClick = { create(false, "index.html") }
+            )
+            DropdownMenuItem(
+                text = { Text("New Custom File") },
+                leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) },
+                onClick = { create(false, "untitled.txt") }
+            )
+            DropdownMenuItem(
+                text = { Text("New Folder") },
+                leadingIcon = { Icon(Icons.Outlined.Folder, contentDescription = null) },
+                onClick = { create(true, "New Folder") }
+            )
+        }
+    }
+}
+
+@Composable
+private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceVariant, tonalElevation = 0.dp) {
+        for (tab in Tab.values()) {
+            NavigationBarItem(
+                selected = tab == selected,
+                onClick = { if (tab != selected) onSelect(tab) },
+                icon = {
+                    when (tab) {
+                        Tab.HOME -> Icon(Icons.Outlined.Folder, contentDescription = "Home")
+                        Tab.LIBRARY -> Icon(Icons.Outlined.StarBorder, contentDescription = "Library")
+                        Tab.SETTINGS -> Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                    }
+                },
+                colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            )
+        }
+    }
+}
+
+/** The files of one folder. Folders come first, as cards on Home and as rows further in. */
+@Composable
+private fun FileList(
+    viewModel: LibraryViewModel,
+    isGridView: Boolean,
+    open: (FileItem) -> Unit,
+    ask: (Question) -> Unit
+) {
+    val listing by viewModel.listing.collectAsState()
+    val openFolder by viewModel.openFolder.collectAsState()
+    val isRoot = openFolder == null
+
+    when (val result = listing) {
+        Listing.Loading -> SkeletonLoadingList()
+        is Listing.Failed -> {
+            val pickFolder = rememberFolderPicker(viewModel::useAsDefaultFolder)
+            MessagePanel(Icons.Outlined.FolderOff, "This folder can't be shown", result.message) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = viewModel::refresh) { Text("Try Again") }
+                    if (isRoot) Button(onClick = pickFolder) { Text("Choose a Folder") }
+                }
+            }
+        }
+        is Listing.Files -> when {
+            result.all.isEmpty() -> MessagePanel(Icons.Outlined.FolderOpen, "No files here yet", "Tap + to make the first one.")
+            result.shown.isEmpty() -> MessagePanel(Icons.Filled.Search, "No files found", "No name in this folder matches your search.")
+            else -> {
+                val (folders, files) = result.shown.partition { it.isDirectory }
+                val asCards = isRoot && !isGridView
+                val fullWidth: (FileItem) -> Boolean = { !isGridView && !(asCards && it.isDirectory) }
+                // Another folder starts at its own top.
+                key(openFolder?.uri) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(if (isGridView) 150.dp else 320.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = if (isGridView) 12.dp else 0.dp,
+                            end = if (isGridView) 12.dp else 0.dp,
+                            bottom = 88.dp
+                        )
+                    ) {
+                        if (isRoot && folders.isNotEmpty()) header("Folders")
+                        items(
+                            items = folders,
+                            key = { it.uri.toString() },
+                            span = { GridItemSpan(if (fullWidth(it)) maxLineSpan else 1) }
+                        ) { item ->
+                            val menu = { ask(Question.Menu(item)) }
+                            when {
+                                isGridView -> GridFileCard(item, { open(item) }, menu)
+                                asCards -> FolderCard(item, { open(item) }, menu)
+                                else -> ListFileRow(item, { open(item) }, menu)
+                            }
+                        }
+                        if (isRoot && files.isNotEmpty()) header("Files")
+                        items(
+                            items = files,
+                            key = { it.uri.toString() },
+                            span = { GridItemSpan(if (fullWidth(it)) maxLineSpan else 1) }
+                        ) { item ->
+                            val menu = { ask(Question.Menu(item)) }
+                            if (isGridView) GridFileCard(item, { open(item) }, menu) else ListFileRow(item, { open(item) }, menu)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.grid.LazyGridScope.header(text: String) =
+    item(key = "header $text", span = { GridItemSpan(maxLineSpan) }) { SectionTitle(text) }
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        fontWeight = FontWeight.Bold,
+        fontSize = 16.sp,
+        modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp)
+    )
+}
+
+@Composable
+private fun ShortcutList(viewModel: LibraryViewModel, open: (FileItem) -> Unit, ask: (Question) -> Unit) {
+    val starred = viewModel.starredFolders.collectAsState().value ?: return
+    val recent = viewModel.recentFiles.collectAsState().value ?: return
+    if (starred.isEmpty() && recent.isEmpty()) {
+        MessagePanel(
+            Icons.Outlined.StarBorder,
+            "Nothing here yet",
+            "Files that you open show up here. To keep a folder here, tap the three dots beside it on Home and star it."
+        )
+        return
+    }
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (starred.isNotEmpty()) {
+            item { SectionTitle("Starred Folders") }
+            items(starred, key = { "starred ${it.uri}" }) { folder ->
+                FolderCard(folder, { open(folder) }, { ask(Question.Menu(folder)) })
+            }
+        }
+        if (recent.isNotEmpty()) {
+            item { SectionTitle("Recent files") }
+            items(recent, key = { "recent ${it.uri}" }) { file ->
+                RecentListCard(file, { open(file) }, { ask(Question.Menu(file)) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileMenu(item: FileItem, viewModel: LibraryViewModel, onDismiss: () -> Unit, ask: (Question) -> Unit) {
+    val starred by viewModel.starredFolders.collectAsState()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (item.isDirectory) {
+                    val isStarred = starred.orEmpty().any { it.uri == item.uri }
+                    MenuRow(if (isStarred) Icons.Filled.Star else Icons.Outlined.StarBorder, if (isStarred) "Unstar" else "Star") {
+                        viewModel.toggleStar(item)
+                        onDismiss()
+                    }
+                }
+                val canManage = viewModel.files.canManage(item.uri)
+                if (canManage) MenuRow(Icons.Filled.Edit, "Rename") { ask(Question.Rename(item)) }
+                MenuRow(Icons.Filled.Info, "Details") { ask(Question.Details(item)) }
+                if (canManage) {
+                    MenuRow(Icons.Filled.Delete, "Delete", MaterialTheme.colorScheme.error) { ask(Question.Delete(item)) }
+                }
+            }
+        },
+        confirmButton = {}
+    )
+}
+
+@Composable
+private fun MenuRow(icon: ImageVector, label: String, color: Color = MaterialTheme.colorScheme.primary, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.textButtonColors(contentColor = color)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null)
+            Spacer(modifier = Modifier.width(16.dp))
+            Text(label, fontSize = 16.sp)
+        }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ListFileRow(
+private fun ListFileRow(
     item: FileItem,
     onClick: () -> Unit,
     onLongClick: () -> Unit
@@ -710,8 +465,8 @@ fun ListFileRow(
                 "Folder"
             } else {
                 val size = Formatter.formatShortFileSize(context, item.size)
-                val date = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(item.lastModified))
-                "$size • $date"
+                val date = DateFormat.getMediumDateFormat(context).format(Date(item.lastModified))
+                if (item.lastModified > 0) "$size • $date" else size
             }
             Text(
                 text = details,
@@ -728,7 +483,7 @@ fun ListFileRow(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun GridFileCard(
+private fun GridFileCard(
     item: FileItem,
     onClick: () -> Unit,
     onLongClick: () -> Unit
@@ -736,21 +491,23 @@ fun GridFileCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(4.dp)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .height(130.dp),
+            .heightIn(min = 130.dp),
         shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            IconButton(onClick = onLongClick, modifier = Modifier.align(Alignment.TopEnd)) {
+                Icon(Icons.Filled.MoreVert, contentDescription = "Menu")
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 20.dp, end = 12.dp, bottom = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             val icon = getFileIcon(item)
             val tint = if (item.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
             
@@ -769,18 +526,29 @@ fun GridFileCard(
                 fontSize = 14.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                textAlign = TextAlign.Center
             )
+            }
         }
     }
 }
 
-private fun getFileIcon(item: FileItem): androidx.compose.ui.graphics.vector.ImageVector {
+@Composable
+private fun timeAgo(time: Long): String? {
+    val now = System.currentTimeMillis()
+    return when {
+        time <= 0L -> null
+        now - time < DateUtils.MINUTE_IN_MILLIS -> "Just now"
+        else -> DateUtils.getRelativeTimeSpanString(time, now, DateUtils.MINUTE_IN_MILLIS).toString()
+    }
+}
+
+private fun getFileIcon(item: FileItem): ImageVector {
     if (item.isDirectory) return Icons.Filled.Folder
     
     val ext = item.name.substringAfterLast('.', "").lowercase()
     return when (ext) {
-        "html", "htm" -> Icons.Filled.Code
+        "html", "htm", "xhtml" -> Icons.Filled.Code
         "css" -> Icons.Filled.Code
         "js", "mjs" -> Icons.Filled.Code
         "json" -> Icons.Filled.Code
@@ -794,14 +562,14 @@ private fun getFileIcon(item: FileItem): androidx.compose.ui.graphics.vector.Ima
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun FolderCard(item: FileItem, onClick: () -> Unit, onMenuClick: () -> Unit) {
+private fun FolderCard(item: FileItem, onClick: () -> Unit, onMenuClick: () -> Unit) {
     Card(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFF2F4F5))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -809,32 +577,32 @@ fun FolderCard(item: FileItem, onClick: () -> Unit, onMenuClick: () -> Unit) {
                     modifier = Modifier
                         .size(48.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(androidx.compose.ui.graphics.Color(0xFFD8EDEA)),
+                        .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Outlined.Folder, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF4B607A))
+                    Icon(Icons.Outlined.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
                 IconButton(onClick = onMenuClick) {
                     Icon(Icons.Filled.MoreVert, contentDescription = "Menu")
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
-            Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Text("Folder", fontSize = 13.sp, color = androidx.compose.ui.graphics.Color.Gray)
+            Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("Folder", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecentListCard(item: FileItem, onClick: () -> Unit, onMenuClick: () -> Unit) {
+private fun RecentListCard(item: FileItem, onClick: () -> Unit, onMenuClick: () -> Unit) {
     Card(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
     ) {
         Row(
             modifier = Modifier.padding(12.dp).fillMaxWidth(),
@@ -844,17 +612,22 @@ fun RecentListCard(item: FileItem, onClick: () -> Unit, onMenuClick: () -> Unit)
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(androidx.compose.ui.graphics.Color(0xFF41557A)),
+                    .background(MaterialTheme.colorScheme.secondary),
                 contentAlignment = Alignment.Center
             ) {
-                Text("HTML", color = androidx.compose.ui.graphics.Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = FileNames.extension(item.name).uppercase().take(4).ifEmpty { "FILE" },
+                    color = MaterialTheme.colorScheme.onSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val context = LocalContext.current
                 val size = Formatter.formatShortFileSize(context, item.size)
-                Text("2 mins ago • $size", fontSize = 13.sp, color = androidx.compose.ui.graphics.Color.Gray)
+                Text(listOfNotNull(timeAgo(item.openedAt), size).joinToString(" • "), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = onMenuClick) {
                 Icon(Icons.Filled.MoreVert, contentDescription = "Menu")
@@ -864,21 +637,22 @@ fun RecentListCard(item: FileItem, onClick: () -> Unit, onMenuClick: () -> Unit)
 }
 
 @Composable
-fun PulseSkeleton(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition()
+private fun PulseSkeleton(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "loading")
     val alpha by transition.animateFloat(
         initialValue = 0.2f,
         targetValue = 0.6f,
         animationSpec = infiniteRepeatable(
             animation = tween(800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
-        )
+        ),
+        label = "alpha"
     )
-    Box(modifier = modifier.background(androidx.compose.ui.graphics.Color.LightGray.copy(alpha = alpha)))
+    Box(modifier = modifier.background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha / 2)))
 }
 
 @Composable
-fun SkeletonLoadingList() {
+private fun SkeletonLoadingList() {
     Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
         repeat(3) {
             Card(
@@ -886,7 +660,7 @@ fun SkeletonLoadingList() {
                     .fillMaxWidth()
                     .padding(vertical = 6.dp),
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFF2F4F5))
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     PulseSkeleton(modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)))

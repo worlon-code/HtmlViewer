@@ -1,0 +1,122 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Build the app and the UI tests
+        run: bash ./gradlew :app:assembleDebug :uitest:assembleDebug --stacktrace
+      - name: Build the app the way a release does, unsigned
+        run: bash ./gradlew assembleRelease --stacktrace
+      - name: Unit tests
+        run: bash ./gradlew :app:testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            uitest/build/outputs/apk/debug/uitest-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests
+          if-no-files-found: ignore
+
+  screens:
+    name: Screens on ${{ matrix.name }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Android 14 phone, pictures and settings
+            api: 34
+            profile: pixel_6
+            part: look
+            classes: "ScreenTour SettingsTest"
+          - name: Android 14 phone, library and setup
+            api: 34
+            profile: pixel_6
+            part: files
+            classes: "LibraryTest SetupTest"
+          - name: Android 14 phone, editor
+            api: 34
+            profile: pixel_6
+            part: editor
+            classes: "EditorTest"
+          - name: Android 14 phone, preview
+            api: 34
+            profile: pixel_6
+            part: pages
+            classes: "PreviewTest OpenWithTest"
+          - name: Android 10 phone, library and settings
+            api: 29
+            profile: pixel_3a
+            part: files
+            classes: "ScreenTour LibraryTest SettingsTest SetupTest"
+          - name: Android 10 phone, editor and preview
+            api: 29
+            profile: pixel_3a
+            part: pages
+            classes: "EditorTest PreviewTest OpenWithTest"
+          - name: Android 14 tablet, pictures and settings
+            api: 34
+            profile: pixel_tablet
+            part: look
+            classes: "ScreenTour SettingsTest"
+          - name: Android 14 tablet, library
+            api: 34
+            profile: pixel_tablet
+            part: files
+            classes: "LibraryTest"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the screens
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          # With the usual two, Android 14 is so slow that its own home screen hangs.
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/scripts/run-ui-tests.sh ${{ matrix.classes }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-${{ matrix.api }}-${{ matrix.profile }}-${{ matrix.part }}
+          path: ui-results

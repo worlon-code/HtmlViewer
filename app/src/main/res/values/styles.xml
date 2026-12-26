@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.HTMLViewer" parent="android:Theme.Material.NoActionBar">
-        <!-- Base Theme -->
+    <style name="Theme.HTMLViewer" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+
+    <!-- For the text field and the web page, which are views. The app can be dark while the phone is light. -->
+    <style name="Views.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#00696B</item>
+    </style>
+    <style name="Views.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#80D4D6</item>
     </style>
 </resources>
