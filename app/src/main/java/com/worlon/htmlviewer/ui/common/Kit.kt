@@ -348,11 +348,12 @@ fun FilledButton(
     enabled: Boolean = true,
     danger: Boolean = false,
     icon: ImageVector? = null
-) = PillButton(
-    text, onClick, modifier, enabled, icon,
-    color = if (danger) palette.error else palette.primary,
-    contentColor = if (danger && palette.isDark) palette.errorSoft else palette.onPrimary
-)
+) {
+    // Grey while it has nothing to do, so that it doesn't look ready.
+    val color = if (!enabled) palette.raised else if (danger) palette.error else palette.primary
+    val contentColor = if (!enabled) palette.muted else if (danger && palette.isDark) palette.errorSoft else palette.onPrimary
+    PillButton(text, onClick, modifier, enabled, icon, color, contentColor, fades = false)
+}
 
 @Composable
 fun TonalButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) =
@@ -370,9 +371,10 @@ private fun PillButton(
     enabled: Boolean,
     icon: ImageVector?,
     color: Color,
-    contentColor: Color
+    contentColor: Color,
+    fades: Boolean = true
 ) {
-    val fade = if (enabled) 1f else 0.4f
+    val fade = if (enabled || !fades) 1f else 0.4f
     Surface(
         onClick = onClick,
         modifier = modifier.semantics { role = Role.Button },

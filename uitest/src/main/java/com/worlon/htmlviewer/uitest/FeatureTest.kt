@@ -94,7 +94,10 @@ class FeatureTest : ScreenTest() {
         app.put("long.txt", (1..400).joinToString("\n") { "line $it" })
         openInEditor("long.txt")
         app.tap(app.containing("Ln 1"))
-        app.type("250")
+        app.find(app.containing("Line, 1 to 400"))
+        // The box is the small text field; the large one behind it is the file.
+        app.device.findObjects(By.clazz("android.widget.EditText")).minByOrNull { it.visibleBounds.height() }!!.text = "250"
+        Thread.sleep(500)
         app.tapText("Go")
         app.find(app.containing("Ln 250"))
     }
@@ -165,7 +168,9 @@ class FeatureTest : ScreenTest() {
         app.put("aaa_copy.html", "<p>copy me</p>")
         folder()
         app.tapText("aaa_copy.html"); app.find(app.containing("copy me"), 20_000)
-        app.tapDesc("Menu"); app.tapText("Save copy")
+        // Beside the preview, the rows of the list have menus too. The preview's is the one at the right.
+        app.device.findObjects(app.desc("Menu")).maxByOrNull { it.visibleBounds.right }!!.click()
+        app.tapText("Save copy")
         app.tap(app.matching("copy to .*"))
         Thread.sleep(2_000)
         assertEquals("<p>copy me</p>", File(app.storage, "aaa_copy.html").readText())

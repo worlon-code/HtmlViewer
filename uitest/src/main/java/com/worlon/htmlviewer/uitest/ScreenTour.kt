@@ -29,7 +29,7 @@ class ScreenTour : ScreenTest() {
         app.tapText("Code"); app.find(app.containing("Ln 1")); app.shot("$prefix-07-editor-html")
         app.tapDesc("Find"); Thread.sleep(800); app.shot("$prefix-08-editor-find")
         app.shell("am force-stop $APP"); app.start(); app.find(app.text("AAA_test"), 20_000)
-        for ((name, words) in listOf("notes.md" to "slanted", "table.csv" to "Pune", "app.js" to "Ln 1", "style.css" to "Ln 1", "movie.srt" to "Ln 1")) {
+        for ((name, words) in listOf("notes.md" to "slanted", "table.csv" to "Pune", "app.js" to "Ln 1", "style.css" to "Ln 1", "movie.srt" to "Hello")) {
             app.openTestFolder(); app.tapText(name); app.find(app.containing(words), 20_000); Thread.sleep(700)
             app.shot("$prefix-09-${name.replace('.', '-')}")
             app.shell("am force-stop $APP"); app.start(); app.find(app.text("AAA_test"), 20_000)

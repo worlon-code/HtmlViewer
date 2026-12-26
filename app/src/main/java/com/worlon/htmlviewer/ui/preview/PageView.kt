@@ -122,6 +122,7 @@ class PageView(context: Context) : WebView(context) {
 
     private fun load(page: Page) {
         forgetHistory = true
+        onNewPage()
         when (page) {
             is Page.Local -> {
                 settings.defaultTextEncodingName = page.encoding
@@ -230,7 +231,13 @@ class PageView(context: Context) : WebView(context) {
 
     // endregion
 
+    override fun reload() {
+        onNewPage()
+        super.reload()
+    }
+
     override fun goBack() {
+        onNewPage()
         val page = shown
         // Android does not keep pages that were handed over as text.
         if (page is Page.Made && copyBackForwardList().currentIndex <= 1) load(page) else super.goBack()
@@ -285,7 +292,12 @@ class PageView(context: Context) : WebView(context) {
                 return true
             }
             return when (request.url.scheme?.lowercase()) {
-                "file", "https", "about", "data", "blob", "javascript" -> false
+                "file", "https", "about", "data", "blob", "javascript" -> {
+                    // Another page starts its own console. A place on the same page doesn't.
+                    val here = view.url?.substringBefore('#')
+                    if (request.url.scheme != "javascript" && request.url.toString().substringBefore('#') != here) onNewPage()
+                    false
+                }
                 // Those could start any part of another app.
                 "intent", "android-app", "content" -> {
                     tell("The app doesn't open this kind of link.")
@@ -342,7 +354,6 @@ class PageView(context: Context) : WebView(context) {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-            onNewPage()
             runScripts()
             turnedY = 0
             setReading(false)

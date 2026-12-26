@@ -351,7 +351,8 @@ private fun ListTools(viewModel: LibraryViewModel, onSort: () -> Unit) {
 private fun NewButton(onClick: () -> Unit) {
     ExtendedFloatingActionButton(
         onClick = onClick,
-        icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+        // Material keeps the words from screen readers, so the sign carries the name.
+        icon = { Icon(Icons.Outlined.Add, contentDescription = "New") },
         text = { Text("New", style = MaterialTheme.typography.labelLarge) },
         containerColor = palette.primary,
         contentColor = palette.onPrimary,
