@@ -198,15 +198,8 @@ class AppRobot {
         device.pressBack()
         find(text("AAA_test"))
         SystemClock.sleep(700)
-<<<<<<< HEAD
-        shot("back-0"); android.util.Log.e("DBG", "after first back ${device.hasObject(desc("Back"))} ${visibleText()}")
-        if (device.hasObject(desc("Back"))) device.pressBack()
-        shot("back-1")
-        assertTrue("Back did not lead to the first screen " + visibleText(), gone(desc("Back")))
-=======
         if (has(desc("Back"), 0)) device.pressBack()
         assertTrue("Back did not lead to the first screen", gone(desc("Back")))
->>>>>>> 5cf9ba1 (Let the screen tests always read the screen afresh)
         find(desc("Settings"))
     }
 
