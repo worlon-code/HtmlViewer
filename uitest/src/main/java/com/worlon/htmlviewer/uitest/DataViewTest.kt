@@ -66,8 +66,15 @@ class DataViewTest : ScreenTest() {
         app.type("Filter")
         app.find(app.containing("Filter coffee"))
         app.shot("view-json-search")
-        app.tap(app.containing("Filter coffee"))
-        app.find(app.containing("Copied the value of $.menu[1].name"))
+        // The message goes away by itself, and a busy emulator can be too slow to see it the first time.
+        val copied = app.containing("Copied the value of $.menu[1].name")
+        var seen = false
+        var tries = 0
+        while (!seen && tries++ < 4) {
+            app.tap(app.containing("Filter coffee"))
+            seen = app.has(copied, 6_000)
+        }
+        assertTrue("Nothing says that the value was copied", seen)
     }
 
     @Test

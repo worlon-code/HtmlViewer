@@ -97,7 +97,7 @@ b { font-weight: 600; } i { font-style: normal; color: var(--muted); }
   function all(selector) { return Array.prototype.slice.call(tree.querySelectorAll(selector)); }
   document.getElementById('open').onclick = function () { all('details').forEach(function (d) { d.open = true; }); };
   document.getElementById('shut').onclick = function () { all('details').forEach(function (d, i) { d.open = i === 0; }); };
-  function say(text) { tip.textContent = text; tip.hidden = false; clearTimeout(timer); timer = setTimeout(function () { tip.hidden = true; }, 2500); }
+  function say(text) { tip.textContent = text; tip.hidden = false; clearTimeout(timer); timer = setTimeout(function () { tip.hidden = true; }, 4000); }
   function copy(text) {
     var box = document.createElement('textarea');
     box.value = text; box.setAttribute('readonly', ''); box.style.position = 'fixed'; box.style.opacity = '0';
@@ -110,13 +110,13 @@ b { font-weight: 600; } i { font-style: normal; color: var(--muted); }
     if (!leaf) return;
     var value = leaf.querySelector('span').textContent;
     if (value.charAt(0) === '"') value = JSON.parse(value);
-    if (copy(value)) say('Copied the value of ' + leaf.dataset.path);
+    say(copy(value) ? 'Copied the value of ' + leaf.dataset.path : 'This could not be copied.');
   });
   tree.addEventListener('contextmenu', function (event) {
     var row = event.target.closest('[data-path]');
     if (!row) return;
     event.preventDefault();
-    if (copy(row.dataset.path)) say('Copied ' + row.dataset.path);
+    say(copy(row.dataset.path) ? 'Copied ' + row.dataset.path : 'This could not be copied.');
   });
   document.getElementById('find').addEventListener('input', function () {
     var wanted = this.value.toLowerCase();
