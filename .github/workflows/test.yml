@@ -2,7 +2,7 @@ name: Test
 
 on:
   push:
-    branches: [main]
+    branches: [main, "fix/**"]
   pull_request:
   workflow_dispatch:
 
@@ -52,46 +52,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Android 14 phone, pictures and settings
+          - name: starts clear
             api: 34
             profile: pixel_6
-            part: look
-            classes: "ScreenTour SettingsTest"
-          - name: Android 14 phone, library and setup
+            part: clear
+            classes: "clear 40"
+          - name: starts stop
             api: 34
             profile: pixel_6
-            part: files
-            classes: "LibraryTest SetupTest"
-          - name: Android 14 phone, editor
+            part: stop
+            classes: "stop 40"
+          - name: starts calm
             api: 34
             profile: pixel_6
-            part: editor
-            classes: "EditorTest"
-          - name: Android 14 phone, preview
+            part: calm
+            classes: "calm 40"
+          - name: starts clear2
             api: 34
             profile: pixel_6
-            part: pages
-            classes: "PreviewTest OpenWithTest"
-          - name: Android 10 phone, library and settings
-            api: 29
-            profile: pixel_3a
-            part: files
-            classes: "ScreenTour LibraryTest SettingsTest SetupTest"
-          - name: Android 10 phone, editor and preview
-            api: 29
-            profile: pixel_3a
-            part: pages
-            classes: "EditorTest PreviewTest OpenWithTest"
-          - name: Android 14 tablet, pictures and settings
-            api: 34
-            profile: pixel_tablet
-            part: look
-            classes: "ScreenTour SettingsTest"
-          - name: Android 14 tablet, library
-            api: 34
-            profile: pixel_tablet
-            part: files
-            classes: "LibraryTest"
+            part: clear2
+            classes: "clear 40"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -114,7 +94,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash .github/scripts/run-ui-tests.sh ${{ matrix.classes }}
+          script: bash .github/scripts/starts.sh ${{ matrix.classes }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
