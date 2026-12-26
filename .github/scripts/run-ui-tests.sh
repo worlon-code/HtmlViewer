@@ -11,7 +11,8 @@ adb shell "run-as $p sh -c 'cat /data/local/tmp/pb > files/datastore/settings.pr
 look before
 adb shell bmgr enable true; adb shell bmgr list transports
 adb shell bmgr transport com.android.localtransport/.LocalTransport
-sleep 3
+# A stopped app is never backed up.
+adb shell am start -W -n $p/.MainActivity; sleep 4; adb shell input keyevent HOME; sleep 2
 adb shell bmgr backupnow $p | sed 's/^/BK now /'
 adb shell am force-stop $p; adb shell pm clear $p; look cleared
 adb shell bmgr list sets | sed 's/^/BK sets /'
