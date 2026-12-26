@@ -65,11 +65,11 @@ jobs:
             profile: pixel_3a
             part: tour2
             classes: "ScreenTour#light"
-          - name: back 3
+          - name: tour 3
             api: 29
             profile: pixel_3a
             part: back3
-            classes: "LibraryTest#a_deleted_file_leaves_the_recent_list LibraryTest#recent_files_show_their_real_type_and_time LibraryTest#back_from_a_file_returns_to_its_folder EditorTest#word_wrap_setting_changes_the_editor"
+            classes: "ScreenTour#light"
           - name: back 4
             api: 29
             profile: pixel_3a
